@@ -1,0 +1,50 @@
+"""Tests for the rally_mcp FastMCP server: tool registration, gating, and wiring."""
+
+from __future__ import annotations
+
+import asyncio
+
+import httpx
+import respx
+from conftest import BASE_URL, query_result, story
+
+from rally_core.client import RallyClient
+from rally_mcp.server import create_server
+
+READ_TOOLS = {"rally_query", "rally_get", "rally_list_projects"}
+WRITE_TOOLS = {"rally_create_story", "rally_create_defect", "rally_update"}
+
+
+def _tool_names(mcp) -> set[str]:
+    return {t.name for t in asyncio.run(mcp.list_tools())}
+
+
+def test_default_registration_gates_delete():
+    names = _tool_names(create_server(client=object()))
+    assert READ_TOOLS <= names
+    assert WRITE_TOOLS <= names
+    assert "rally_delete" not in names  # gated off by default
+
+
+def test_allow_delete_registers_delete():
+    names = _tool_names(create_server(client=object(), allow_delete=True))
+    assert "rally_delete" in names
+
+
+def test_read_only_hides_all_writes():
+    names = _tool_names(create_server(client=object(), read_only=True, allow_delete=True))
+    assert READ_TOOLS <= names
+    assert not (WRITE_TOOLS & names)
+    assert "rally_delete" not in names
+
+
+@respx.mock
+def test_rally_get_tool_returns_item(config):
+    respx.get(f"{BASE_URL}/defect").mock(
+        return_value=httpx.Response(200, json=query_result([story(fid="DE7", oid=7)]))
+    )
+    mcp = create_server(client=RallyClient(config))
+    result = asyncio.run(mcp.call_tool("rally_get", {"formatted_id": "DE7"}))
+    # call_tool returns (content_blocks, structured_result) across mcp versions;
+    # the FormattedID should appear somewhere in the serialized output.
+    assert "DE7" in str(result)

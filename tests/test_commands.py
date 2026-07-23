@@ -1,0 +1,132 @@
+"""End-to-end CLI tests via Typer's CliRunner with a mocked WSAPI."""
+
+from __future__ import annotations
+
+import httpx
+import respx
+from conftest import BASE_URL, create_result, query_result, story
+from typer.testing import CliRunner
+
+from rally_cli.cli import app
+
+runner = CliRunner()
+
+
+def _env(tmp_path, **extra):
+    env = {
+        "XDG_CONFIG_HOME": str(tmp_path),  # isolate from the developer's real config
+        "RALLY_BASE_URL": BASE_URL,
+        "RALLY_API_KEY": "_test-key",
+    }
+    env.update(extra)
+    return env
+
+
+@respx.mock
+def test_get_command(tmp_path):
+    respx.get(f"{BASE_URL}/defect").mock(
+        return_value=httpx.Response(200, json=query_result([story(fid="DE7", oid=7)]))
+    )
+    result = runner.invoke(app, ["get", "DE7"], env=_env(tmp_path))
+    assert result.exit_code == 0, result.output
+    assert "DE7" in result.output
+
+
+@respx.mock
+def test_query_command_table(tmp_path):
+    items = [story(fid="US1", oid=1), story(fid="US2", oid=2)]
+    respx.get(f"{BASE_URL}/hierarchicalrequirement").mock(
+        return_value=httpx.Response(200, json=query_result(items))
+    )
+    result = runner.invoke(
+        app, ["query", "--type", "story", "--state", "Defined"], env=_env(tmp_path)
+    )
+    assert result.exit_code == 0, result.output
+    assert "US1" in result.output and "US2" in result.output
+
+
+@respx.mock
+def test_query_builds_state_clause(tmp_path):
+    route = respx.get(f"{BASE_URL}/hierarchicalrequirement").mock(
+        return_value=httpx.Response(200, json=query_result([]))
+    )
+    runner.invoke(app, ["query", "-t", "story", "--state", "Defined"], env=_env(tmp_path))
+    assert 'ScheduleState = "Defined"' in route.calls[0].request.url.params["query"]
+
+
+def test_create_dry_run_needs_no_key(tmp_path):
+    # No RALLY_API_KEY provided; dry-run must still work.
+    env = {"XDG_CONFIG_HOME": str(tmp_path), "RALLY_BASE_URL": BASE_URL}
+    result = runner.invoke(
+        app,
+        ["create", "defect", "--title", "Boom", "--set", "steps=1. x", "--dry-run"],
+        env=env,
+    )
+    assert result.exit_code == 0, result.output
+    assert '"Defect"' in result.output
+    assert "Boom" in result.output
+    assert "Dry run" in result.output
+
+
+@respx.mock
+def test_create_defect_real(tmp_path):
+    captured = {}
+
+    def responder(request):
+        import json
+
+        captured.update(json.loads(request.content))
+        return httpx.Response(200, json=create_result(story(fid="DE100", oid=100)))
+
+    respx.post(f"{BASE_URL}/defect/create").mock(side_effect=responder)
+    result = runner.invoke(
+        app,
+        ["create", "defect", "--title", "Real bug", "--set", "steps=1. x", "--yes"],
+        env=_env(tmp_path),
+    )
+    assert result.exit_code == 0, result.output
+    assert "DE100" in result.output
+    assert captured["Defect"]["Name"] == "Real bug"
+
+
+@respx.mock
+def test_projects_command(tmp_path):
+    projects = [
+        {"_type": "Project", "Name": "Platform", "ObjectID": 111, "State": "Open"},
+        {"_type": "Project", "Name": "Mobile", "ObjectID": 222, "State": "Open"},
+    ]
+    route = respx.get(f"{BASE_URL}/project").mock(
+        return_value=httpx.Response(200, json=query_result(projects))
+    )
+    result = runner.invoke(app, ["projects"], env=_env(tmp_path))
+    assert result.exit_code == 0, result.output
+    assert "Platform" in result.output and "111" in result.output
+    assert route.calls[0].request.url.params["order"] == "Name"
+
+
+@respx.mock
+def test_projects_contains_filter(tmp_path):
+    route = respx.get(f"{BASE_URL}/project").mock(
+        return_value=httpx.Response(200, json=query_result([]))
+    )
+    runner.invoke(app, ["projects", "--contains", "Plat"], env=_env(tmp_path))
+    assert 'Name contains "Plat"' in route.calls[0].request.url.params["query"]
+
+
+def test_config_show(tmp_path):
+    result = runner.invoke(app, ["config", "show"], env=_env(tmp_path))
+    assert result.exit_code == 0, result.output
+    assert "_tes…-key" in result.output or "…" in result.output  # redacted key
+
+
+def test_templates_list(tmp_path):
+    result = runner.invoke(app, ["templates", "list"], env=_env(tmp_path))
+    assert result.exit_code == 0, result.output
+    assert "defect" in result.output and "user-story" in result.output
+
+
+def test_missing_key_errors_cleanly(tmp_path):
+    env = {"XDG_CONFIG_HOME": str(tmp_path), "RALLY_BASE_URL": BASE_URL}
+    result = runner.invoke(app, ["query", "-t", "story"], env=env)
+    assert result.exit_code == 1
+    assert "API key" in result.output
