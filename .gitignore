@@ -15,6 +15,9 @@ venv/
 .coverage
 htmlcov/
 
+# Claude Code
+.claude/worktrees/
+
 # Editors / OS
 .DS_Store
 .idea/
