@@ -8,9 +8,23 @@ version = "0.1.0"
 description = "Rally (Broadcom Agile Central) WSAPI integration: a shared library, a CLI, and an MCP server."
 readme = "README.md"
 requires-python = ">=3.10"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [{ name = "BLEN" }]
 keywords = ["rally", "agile-central", "wsapi", "cli", "mcp"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Bug Tracking",
+    "Topic :: Utilities",
+]
 dependencies = [
     "typer>=0.12",
     "rich>=13.0",
@@ -21,6 +35,11 @@ dependencies = [
     "mcp>=1.2",
     "tomli>=2.0; python_version < '3.11'",
 ]
+
+[project.urls]
+Homepage = "https://github.com/blencorp/rally-mcp"
+Repository = "https://github.com/blencorp/rally-mcp"
+Issues = "https://github.com/blencorp/rally-mcp/issues"
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0", "respx>=0.21", "ruff>=0.5"]

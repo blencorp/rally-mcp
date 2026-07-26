@@ -1,5 +1,7 @@
 # rally-mcp
 
+[![CI](https://github.com/blencorp/rally-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/blencorp/rally-mcp/actions/workflows/ci.yml)
+
 Rally (Broadcom Agile Central) integration for the Web Services API (WSAPI v2.0),
 shipped as three pieces over one shared core:
 
