@@ -5,6 +5,7 @@ from __future__ import annotations
 import typer
 
 from rally_core.errors import RallyCliError
+from rally_core.query import quote_value
 
 from ..render import err_console, print_projects
 from . import build_client
@@ -21,7 +22,7 @@ def projects_cmd(
     as_json: bool = typer.Option(False, "--json", help="Emit raw JSON instead of a table."),
 ) -> None:
     """List projects (Name and ObjectID are what --project accepts)."""
-    query = f'(Name contains "{contains}")' if contains else None
+    query = f"(Name contains {quote_value(contains)})" if contains else None
     try:
         with build_client(ctx) as client:
             items = client.query(

@@ -17,6 +17,26 @@ def test_combine_binary_nesting():
     assert Q.combine(["(a)", "", None]) == "(a)"  # empties dropped
 
 
+def test_quote_value_escapes_quotes_and_backslashes():
+    assert Q.quote_value("login") == '"login"'
+    assert Q.quote_value('say "hi"') == '"say \\"hi\\""'
+    assert Q.quote_value("c:\\path") == '"c:\\\\path"'
+
+
+def test_build_query_escapes_injected_clause(config):
+    # Unescaped, this value would close the clause and OR in a second one,
+    # widening the query beyond what the caller asked for. Escaped, the whole
+    # payload stays inside one string literal.
+    q = Q.build_query(
+        RallyClient(config),
+        "hierarchicalrequirement",
+        contains='a") OR (Name contains "b',
+    )
+    assert q == (
+        '((ScheduleState != "Accepted") AND (Name contains "a\\") OR (Name contains \\"b"))'
+    )
+
+
 def test_state_field_selection():
     assert Q.state_field("defect") == "State"
     assert Q.state_field("portfolioitem/feature") == "State"

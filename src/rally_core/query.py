@@ -18,6 +18,23 @@ _STATE_FIELD_TYPES = {"defect", "portfolioitem/feature"}
 _SCHEDULE_STATE_TYPES = {"artifact", "hierarchicalrequirement", "defect"}
 
 
+def quote_value(value: str) -> str:
+    """Quote a value for use on the right-hand side of a WSAPI query clause.
+
+    Every value interpolated into a query string must go through this. An
+    unescaped ``"`` would otherwise close the string early and let the rest of
+    the value be parsed as query syntax — so ``--contains 'a") OR (Name contains "b'``
+    would silently widen the query. That matters most for the MCP server, whose
+    arguments come from a model that may be acting on untrusted content.
+
+    The escaping matches Rally's own ``Rally.data.wsapi.Filter``: backslashes are
+    doubled and double quotes are backslash-escaped, then the whole value is
+    wrapped in double quotes.
+    """
+    escaped = value.replace("\\", "\\\\").replace('"', '\\"')
+    return f'"{escaped}"'
+
+
 def combine(clauses: list[str]) -> str | None:
     """Combine query clauses with AND using WSAPI's binary-nesting syntax.
 
@@ -62,22 +79,26 @@ def build_query(
     UserName via ``/user:current``. When no explicit ``state`` is given and the
     type supports a ScheduleState, Accepted items are excluded unless
     ``all_states`` is set — mirroring the CLI's default.
+
+    Filter values are escaped with :func:`quote_value`. ``raw_query`` is the
+    deliberate exception: it is a WSAPI expression, not a value, and is passed
+    through as written.
     """
     clauses: list[str] = []
     if raw_query:
         clauses.append(raw_query if raw_query.startswith("(") else f"({raw_query})")
     if state:
-        clauses.append(f'({state_field(wsapi_type)} = "{state}")')
+        clauses.append(f"({state_field(wsapi_type)} = {quote_value(state)})")
     elif not all_states and wsapi_type in _SCHEDULE_STATE_TYPES:
         clauses.append('(ScheduleState != "Accepted")')
     if contains:
-        clauses.append(f'(Name contains "{contains}")')
+        clauses.append(f"(Name contains {quote_value(contains)})")
     if owner:
         if owner.lower() == "me":
             user = current_user(client)
-            clauses.append(f'(Owner.Name = "{user}")')
+            clauses.append(f"(Owner.Name = {quote_value(user)})")
         else:
-            clauses.append(f'(Owner.Name = "{owner}")')
+            clauses.append(f"(Owner.Name = {quote_value(owner)})")
     return combine(clauses)
 
 

@@ -8,6 +8,9 @@ import httpx
 
 from .config import Config
 from .errors import NotFoundError, RallyError
+
+# query.py imports this module only under TYPE_CHECKING, so this is not a cycle.
+from .query import quote_value
 from .types import (
     ARTIFACT_TYPE,
     PREFIX_MAP,
@@ -196,7 +199,7 @@ class RallyClient:
             try:
                 results = self.query(
                     t,
-                    query=f'(FormattedID = "{formatted_id}")',
+                    query=f"(FormattedID = {quote_value(formatted_id)})",
                     fetch=fetch,
                     limit=1,
                 )
@@ -300,7 +303,7 @@ class RallyClient:
         # Look up by name.
         results = self.query(
             "project",
-            query=f'(Name = "{value}")',
+            query=f"(Name = {quote_value(value)})",
             fetch=["ObjectID", "Name"],
             limit=1,
         )
