@@ -95,6 +95,9 @@ Write safety:
 - `RALLY_MCP_ALLOW_DELETE=1` — registers the destructive `rally_delete` tool
   (off by default).
 
+See [SECURITY.md](SECURITY.md) for credential handling and for what read-only does
+and doesn't guarantee.
+
 The stdio server is the default; HTTP/SSE transport can be added later without
 touching the tools.
 

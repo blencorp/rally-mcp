@@ -5,6 +5,9 @@ name: Publish to PyPI
 # Publisher for the `rally-mcp` project on PyPI, pointing at workflow
 # `publish.yml` and environment `pypi`. See:
 # https://docs.pypi.org/trusted-publishers/
+#
+# The `pypi` environment should carry required reviewers so that publishing an
+# immutable version to PyPI is never fully unattended.
 
 on:
   release:
@@ -32,4 +35,7 @@ jobs:
           python -m pip install build
           python -m build
       - name: Publish
-        uses: pypa/gh-action-pypi-publish@release/v1
+        # Pinned to a commit SHA: this is the only job holding `id-token: write`,
+        # so a mutable branch/tag ref here would be a supply-chain risk.
+        # ba38be9 = v1.14.1; Dependabot bumps the pin and the comment together.
+        uses: pypa/gh-action-pypi-publish@ba38be9e461d3875417946c167d0b5f3d385a247 # v1.14.1
