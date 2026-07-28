@@ -1,8 +1,10 @@
 name: CodeQL
 
-# NOTE: Code scanning requires the Code Security product on private repos.
-# This workflow will fail at the "Uploading results" step until either
-# blencorp/rally-mcp is public or Code Security is enabled for the org.
+# NOTE: uploading results requires the Code Security product on private repos —
+# the analysis runs fine, but the upload step 403s. The job is therefore gated on
+# repository visibility: it skips while this repo is private and starts running by
+# itself once it is public. Drop the `if:` below once that has happened (or sooner,
+# if Code Security gets enabled for the org).
 
 on:
   push:
@@ -18,6 +20,7 @@ permissions:
 jobs:
   analyze:
     runs-on: ubuntu-latest
+    if: github.event.repository.visibility == 'public'
     permissions:
       security-events: write
       contents: read
