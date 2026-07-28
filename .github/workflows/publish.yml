@@ -1,0 +1,35 @@
+name: Publish to PyPI
+
+# Publishes on a GitHub Release using PyPI Trusted Publishing (OIDC) — no API
+# token secret required. One-time setup: register this repo as a Trusted
+# Publisher for the `rally-mcp` project on PyPI, pointing at workflow
+# `publish.yml` and environment `pypi`. See:
+# https://docs.pypi.org/trusted-publishers/
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/rally-mcp
+    permissions:
+      id-token: write  # required for OIDC Trusted Publishing
+      contents: read  # job-level permissions replace workflow-level; checkout needs this
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build
+        run: |
+          python -m pip install build
+          python -m build
+      - name: Publish
+        uses: pypa/gh-action-pypi-publish@release/v1
