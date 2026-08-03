@@ -7,21 +7,31 @@ build/
 dist/
 .venv/
 venv/
+env/
+ENV/
 .env
+.env.*
 
 # Tooling
 .pytest_cache/
 .ruff_cache/
+.mypy_cache/
+.tox/
+.nox/
 .coverage
 htmlcov/
 
 # Claude Code
+.claude/settings.local.json
 .claude/worktrees/
 
 # Editors / OS
 .DS_Store
 .idea/
 .vscode/
+Thumbs.db
+Desktop.ini
+*~
 
 # Vim swap files
 *.swp
