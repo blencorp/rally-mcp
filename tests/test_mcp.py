@@ -1,4 +1,4 @@
-"""Tests for the rally_mcp FastMCP server: tool registration, gating, and wiring."""
+"""Tests for the rally_mcp MCP server: tool registration, gating, and wiring."""
 
 from __future__ import annotations
 
