@@ -1,4 +1,4 @@
-"""FastMCP server exposing Rally work-item operations as MCP tools.
+"""MCP server exposing Rally work-item operations as MCP tools.
 
 Every tool is a thin, synchronous adapter over :class:`rally_core.client.RallyClient`
 and returns structured JSON (dicts/lists) — never Rich/CLI output. Writes can be
@@ -13,7 +13,7 @@ import os
 from collections.abc import Callable
 from typing import Any
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 
 from rally_core import config as config_mod
 from rally_core.client import RallyClient
@@ -22,7 +22,7 @@ from rally_core.query import build_query, resolve_parent
 from rally_core.types import resolve_type
 
 try:  # ToolError sends a clean message to the client (no traceback).
-    from mcp.server.fastmcp.exceptions import ToolError
+    from mcp.server.mcpserver.exceptions import ToolError
 except Exception:  # pragma: no cover - depends on mcp version
     ToolError = RuntimeError  # type: ignore[assignment,misc]
 
@@ -65,8 +65,8 @@ def create_server(
     client: RallyClient | None = None,
     read_only: bool | None = None,
     allow_delete: bool | None = None,
-) -> FastMCP:
-    """Build the FastMCP server with Rally tools registered.
+) -> MCPServer:
+    """Build the MCP server with Rally tools registered.
 
     ``client`` may be injected for testing. ``read_only`` / ``allow_delete``
     default to the ``RALLY_MCP_READONLY`` / ``RALLY_MCP_ALLOW_DELETE`` env flags.
@@ -77,7 +77,7 @@ def create_server(
         allow_delete = _env_flag("RALLY_MCP_ALLOW_DELETE")
 
     holder = _ClientHolder(client)
-    mcp = FastMCP("rally")
+    mcp = MCPServer("rally")
 
     # -- read tools -----------------------------------------------------
     @mcp.tool()
