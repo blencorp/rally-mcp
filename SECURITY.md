@@ -21,7 +21,7 @@ permissions — it is not scoped down.
 
 - Supply the key via the `RALLY_API_KEY` environment variable. Storing it in
   `~/.config/rally-mcp/config.toml` is supported; `rally config init` writes that
-  file with mode `600`.
+  file with mode `600`, and re-tightens an existing one to `600` if it is looser.
 - The key is sent only as the `zsessionid` header to the configured `RALLY_BASE_URL`.
   It is never logged, and `rally config show` prints it redacted.
 - Setting `RALLY_BASE_URL` points the key at that host. Only set it to a Rally

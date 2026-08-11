@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import stat
+
 import httpx
 import respx
 from conftest import BASE_URL, create_result, query_result, story
@@ -130,3 +132,23 @@ def test_missing_key_errors_cleanly(tmp_path):
     result = runner.invoke(app, ["query", "-t", "story"], env=env)
     assert result.exit_code == 1
     assert "API key" in result.output
+
+
+def test_bad_formatted_id_errors_cleanly(tmp_path):
+    # A malformed FormattedID must be a red error line and exit 1, not a traceback.
+    result = runner.invoke(app, ["get", "US-1234"], env=_env(tmp_path))
+    assert result.exit_code == 1
+    assert result.exception is None or isinstance(result.exception, SystemExit)
+    assert "not a valid FormattedID" in result.output
+
+
+def test_config_init_tightens_existing_file(tmp_path):
+    cfg_file = tmp_path / "rally-mcp" / "config.toml"
+    cfg_file.parent.mkdir(parents=True)
+    cfg_file.write_text('[rally]\napi_key = "leaked-if-world-readable"\n')
+    cfg_file.chmod(0o644)
+
+    result = runner.invoke(app, ["config", "init"], env=_env(tmp_path))
+    assert result.exit_code == 0, result.output
+    assert "already exists" in result.output  # left the contents alone...
+    assert stat.S_IMODE(cfg_file.stat().st_mode) == 0o600  # ...but not the mode

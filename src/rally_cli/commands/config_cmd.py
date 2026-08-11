@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import stat
 from importlib import resources
 
 import typer
@@ -68,8 +69,13 @@ def init(
         cfg_file.write_text(
             _CONFIG_TEMPLATE.format(base_url=config_mod.DEFAULT_BASE_URL), encoding="utf-8"
         )
-        cfg_file.chmod(0o600)
         console.print(f"[green]Wrote[/green] {cfg_file}")
+
+    # The file may hold an API key, so tighten it even when we left it alone —
+    # a hand-created config is world-readable under the default umask.
+    if stat.S_IMODE(cfg_file.stat().st_mode) != 0o600:
+        cfg_file.chmod(0o600)
+        console.print(f"[green]Tightened[/green] {cfg_file} to mode 600")
 
     tmpl_dir = config_mod.user_templates_dir()
     tmpl_dir.mkdir(parents=True, exist_ok=True)
