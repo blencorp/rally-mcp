@@ -48,3 +48,18 @@ def test_rally_get_tool_returns_item(config):
     # call_tool returns (content_blocks, structured_result) across mcp versions;
     # the FormattedID should appear somewhere in the serialized output.
     assert "DE7" in str(result)
+
+
+@respx.mock
+def test_list_projects_escapes_contains(config):
+    # rally_list_projects builds its own clause rather than going through
+    # build_query, so it needs quote_value too — an unescaped value would close
+    # the literal and widen the query.
+    route = respx.get(f"{BASE_URL}/project").mock(
+        return_value=httpx.Response(200, json=query_result([]))
+    )
+    mcp = create_server(client=RallyClient(config))
+    asyncio.run(mcp.call_tool("rally_list_projects", {"contains": 'a") OR (Name contains "b'}))
+    assert route.calls[0].request.url.params["query"] == (
+        '(Name contains "a\\") OR (Name contains \\"b")'
+    )
