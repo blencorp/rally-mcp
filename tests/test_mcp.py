@@ -5,11 +5,12 @@ from __future__ import annotations
 import asyncio
 
 import httpx
+import pytest
 import respx
 from conftest import BASE_URL, query_result, story
 
 from rally_core.client import RallyClient
-from rally_mcp.server import create_server
+from rally_mcp.server import ToolError, create_server
 
 READ_TOOLS = {"rally_query", "rally_get", "rally_list_projects"}
 WRITE_TOOLS = {"rally_create_story", "rally_create_defect", "rally_update"}
@@ -60,6 +61,17 @@ def test_list_projects_escapes_contains(config):
     )
     mcp = create_server(client=RallyClient(config))
     asyncio.run(mcp.call_tool("rally_list_projects", {"contains": 'a") OR (Name contains "b'}))
-    assert route.calls[0].request.url.params["query"] == (
+    # calls[-1], not calls[0]: a config with a named project would make
+    # resolve_project issue its own GET to this same route first.
+    assert route.calls[-1].request.url.params["query"] == (
         '(Name contains "a\\") OR (Name contains \\"b")'
     )
+
+
+@respx.mock
+def test_rally_get_translates_bad_formatted_id(config):
+    # A malformed FormattedID must come back as a ToolError, not an unhandled
+    # ValueError escaping the _tool_errors wrapper.
+    mcp = create_server(client=RallyClient(config))
+    with pytest.raises(ToolError):
+        asyncio.run(mcp.call_tool("rally_get", {"formatted_id": "not-an-id"}))

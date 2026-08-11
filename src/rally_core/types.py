@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import re
 
+from .errors import ValidationError
+
 # FormattedID prefix -> WSAPI type endpoint.
 # Order matters for parsing: longer prefixes are matched first (see parse_formatted_id).
 PREFIX_MAP: dict[str, str] = {
@@ -65,7 +67,9 @@ def parse_formatted_id(value: str) -> tuple[str, int]:
     """
     match = _FORMATTED_ID_RE.match(value.strip())
     if not match:
-        raise ValueError(f"'{value}' is not a valid FormattedID (expected e.g. US1234, DE567, F89)")
+        raise ValidationError(
+            f"'{value}' is not a valid FormattedID (expected e.g. US1234, DE567, F89)"
+        )
     return match.group(1).upper(), int(match.group(2))
 
 
@@ -83,7 +87,7 @@ def resolve_type(name: str) -> str:
     key = name.strip().lower()
     if key in TYPE_ALIASES:
         return TYPE_ALIASES[key]
-    raise ValueError(
+    raise ValidationError(
         f"Unknown type '{name}'. Valid types: " + ", ".join(sorted(set(TYPE_ALIASES)))
     )
 
