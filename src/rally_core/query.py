@@ -18,6 +18,57 @@ _STATE_FIELD_TYPES = {"defect", "portfolioitem/feature"}
 _SCHEDULE_STATE_TYPES = {"artifact", "hierarchicalrequirement", "defect"}
 
 
+def quote_value(value: str) -> str:
+    """Quote a value for use on the right-hand side of a WSAPI query clause.
+
+    Every value interpolated into a query string must go through this. An
+    unescaped ``"`` would otherwise close the string early and let the rest of
+    the value be parsed as query syntax — so ``--contains 'a") OR (Name contains "b'``
+    would silently widen the query. That matters most for the MCP server, whose
+    arguments come from a model that may be acting on untrusted content.
+
+    The escaping matches Rally's own ``Rally.data.wsapi.Filter``: backslashes are
+    doubled and double quotes are backslash-escaped, then the whole value is
+    wrapped in double quotes.
+    """
+    escaped = value.replace("\\", "\\\\").replace('"', '\\"')
+    return f'"{escaped}"'
+
+
+def _is_single_group(expr: str) -> bool:
+    """True if ``expr`` is exactly one balanced parenthesized group.
+
+    ``(Name = "a")`` is; ``(Name = "a") OR (Name = "b")`` is not — it merely
+    starts with ``(``. Parentheses and quotes inside a string literal are
+    skipped, so a value like ``"a) OR ("`` does not fool the scan.
+    """
+    if not expr.startswith("(") or not expr.endswith(")"):
+        return False
+    depth = 0
+    in_string = False
+    escaped = False
+    for i, char in enumerate(expr):
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+            continue
+        if char == '"':
+            in_string = True
+        elif char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+            # Closing the opening paren before the end means there is more to
+            # come, e.g. the ``OR`` in ``(a) OR (b)``.
+            if depth == 0 and i != len(expr) - 1:
+                return False
+    return depth == 0
+
+
 def combine(clauses: list[str]) -> str | None:
     """Combine query clauses with AND using WSAPI's binary-nesting syntax.
 
@@ -62,23 +113,46 @@ def build_query(
     UserName via ``/user:current``. When no explicit ``state`` is given and the
     type supports a ScheduleState, Accepted items are excluded unless
     ``all_states`` is set — mirroring the CLI's default.
+
+    Filter values are escaped with :func:`quote_value`. ``raw_query`` is the
+    deliberate exception: it is a WSAPI expression, not a value, so its contents
+    are passed through as written — but it is still wrapped in parentheses unless
+    it is already a single balanced group, so that AND-combining a top-level
+    ``OR`` produces a valid binary-nested expression.
     """
     clauses: list[str] = []
     if raw_query:
-        clauses.append(raw_query if raw_query.startswith("(") else f"({raw_query})")
+        clauses.append(raw_query if _is_single_group(raw_query) else f"({raw_query})")
     if state:
-        clauses.append(f'({state_field(wsapi_type)} = "{state}")')
+        clauses.append(f"({state_field(wsapi_type)} = {quote_value(state)})")
     elif not all_states and wsapi_type in _SCHEDULE_STATE_TYPES:
         clauses.append('(ScheduleState != "Accepted")')
     if contains:
-        clauses.append(f'(Name contains "{contains}")')
+        clauses.append(f"(Name contains {quote_value(contains)})")
     if owner:
         if owner.lower() == "me":
             user = current_user(client)
-            clauses.append(f'(Owner.Name = "{user}")')
+            clauses.append(f"(Owner.Name = {quote_value(user)})")
         else:
-            clauses.append(f'(Owner.Name = "{owner}")')
+            clauses.append(f"(Owner.Name = {quote_value(owner)})")
     return combine(clauses)
+
+
+# Fields a project listing shows; Name/ObjectID are what --project and the MCP
+# ``project`` argument accept.
+PROJECT_FETCH = ["Name", "ObjectID", "State", "Parent"]
+
+
+def project_name_query(contains: str | None) -> str | None:
+    """Build the project-listing query for a name substring (``None`` for no filter).
+
+    Both edges list projects, so the clause lives here rather than being spelled
+    out twice — the CLI and the MCP tool must return the same projects for the
+    same input.
+    """
+    if not contains:
+        return None
+    return f"(Name contains {quote_value(contains)})"
 
 
 def resolve_parent(client: RallyClient, parent: str) -> str:

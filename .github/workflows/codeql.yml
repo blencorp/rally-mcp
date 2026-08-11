@@ -1,0 +1,43 @@
+name: CodeQL
+
+# NOTE: uploading results requires the Code Security product on private repos —
+# the analysis itself runs fine, only the upload step 403s. So the job always runs
+# and it is the *upload* that is gated on repository visibility: while this repo is
+# private the scan still executes (and still fails the job on a real error), and it
+# starts publishing to the Security tab by itself once the repo is public. Nothing
+# to drop later.
+#
+# Gating the job instead of the upload would report a skipped-but-green "analyze"
+# check — one that satisfies branch protection without having scanned anything.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "27 4 * * 1"  # weekly, Mondays 04:27 UTC
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    permissions:
+      security-events: write
+      contents: read
+      actions: read  # codeql-action/init reads workflow run details
+    steps:
+      # Pinned to commit SHAs: this job holds security-events: write, so a
+      # repointed tag could write bogus (or suppress real) scanning alerts.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@5595ccaf912efad79be6eef63a5619ff05969be3 # v4.37.6
+        with:
+          languages: python
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@5595ccaf912efad79be6eef63a5619ff05969be3 # v4.37.6
+        with:
+          category: "/language:python"
+          upload: ${{ github.event.repository.visibility == 'public' && 'always' || 'never' }}

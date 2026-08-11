@@ -17,6 +17,66 @@ def test_combine_binary_nesting():
     assert Q.combine(["(a)", "", None]) == "(a)"  # empties dropped
 
 
+def test_quote_value_escapes_quotes_and_backslashes():
+    assert Q.quote_value("login") == '"login"'
+    assert Q.quote_value('say "hi"') == '"say \\"hi\\""'
+    assert Q.quote_value("c:\\path") == '"c:\\\\path"'
+
+
+def test_build_query_escapes_injected_clause(config):
+    # Unescaped, this value would close the clause and OR in a second one,
+    # widening the query beyond what the caller asked for. Escaped, the whole
+    # payload stays inside one string literal.
+    q = Q.build_query(
+        RallyClient(config),
+        "hierarchicalrequirement",
+        contains='a") OR (Name contains "b',
+    )
+    assert q == (
+        '((ScheduleState != "Accepted") AND (Name contains "a\\") OR (Name contains \\"b"))'
+    )
+
+
+def test_build_query_wraps_raw_query_with_top_level_or(config):
+    # A raw_query that is a top-level OR only *starts* with "(" — appending it
+    # unwrapped would yield ((a) OR (b) AND (c)), which is not binary-nested.
+    q = Q.build_query(
+        RallyClient(config),
+        "hierarchicalrequirement",
+        raw_query='(Name contains "a") OR (Name contains "b")',
+    )
+    assert q == (
+        '(((Name contains "a") OR (Name contains "b")) AND (ScheduleState != "Accepted"))'
+    )
+
+
+def test_build_query_leaves_single_group_raw_query_alone(config):
+    # Already one balanced group — no redundant extra parens.
+    q = Q.build_query(
+        RallyClient(config),
+        "hierarchicalrequirement",
+        raw_query='(Owner.Name = "ada")',
+        all_states=True,
+    )
+    assert q == '(Owner.Name = "ada")'
+
+
+def test_is_single_group_ignores_parens_inside_strings():
+    assert Q._is_single_group('(Name = "a")')
+    assert Q._is_single_group('(Name contains "a) OR (b")')  # parens are inside the literal
+    assert Q._is_single_group('((a) AND (b))')
+    assert not Q._is_single_group('(a) OR (b)')
+    assert not Q._is_single_group('Name = "a"')
+
+
+def test_project_name_query_shared_by_both_edges():
+    assert Q.project_name_query(None) is None
+    assert Q.project_name_query("") is None
+    assert Q.project_name_query('a") OR (Name contains "b') == (
+        '(Name contains "a\\") OR (Name contains \\"b")'
+    )
+
+
 def test_state_field_selection():
     assert Q.state_field("defect") == "State"
     assert Q.state_field("portfolioitem/feature") == "State"

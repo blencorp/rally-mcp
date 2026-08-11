@@ -57,9 +57,9 @@ Layers, from the edges inward:
 - **`rally_core/client.py`** — `RallyClient`, a thin WSAPI wrapper. Methods: `query`, `get`,
   `get_by_formatted_id`, `create`, `update`, `update_by_formatted_id`, `delete`,
   `delete_by_formatted_id`, `resolve_project`.
-- **`rally_core/query.py`** — WSAPI query construction shared by both edges: `combine`
-  (binary-nested AND), `build_query` (filters + `owner="me"` resolution), `state_field`,
-  `resolve_parent`.
+- **`rally_core/query.py`** — WSAPI query construction shared by both edges: `quote_value`
+  (escape + quote a value), `combine` (binary-nested AND), `build_query` (filters +
+  `owner="me"` resolution), `state_field`, `resolve_parent`.
 - **`rally_core/types.py`** — pure mapping/parsing between FormattedID prefixes
   (`US`→`hierarchicalrequirement`), friendly `--type`/tool aliases, and the JSON wrapper
   element name used in create/update bodies (`HierarchicalRequirement`).
@@ -75,6 +75,10 @@ Layers, from the edges inward:
   `{"OperationResult": {...}}`). Every response passes through `RallyClient._check()`, which
   unwraps the payload and raises `RallyError` if `Errors` is non-empty. **Never bypass `_check`.**
 - **Authentication is the `zsessionid` header**, not `Authorization: Bearer`.
+- **Every value interpolated into a query string goes through `query.quote_value()`.** An
+  unescaped `"` closes the string literal early and the rest of the value is parsed as query
+  syntax. `build_query`'s `raw_query` is the one deliberate passthrough — it's an expression,
+  not a value.
 - **WSAPI update is `POST /{type}/{oid}`** (not PUT), same `{ElementName: fields}` body as create.
 - `query()` transparently paginates (pagesize capped at 2000). `resolve_project()` caches
   name→`/project/{oid}` refs per client. `update_by_formatted_id`/`delete_by_formatted_id`

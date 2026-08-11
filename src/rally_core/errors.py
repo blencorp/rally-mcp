@@ -11,6 +11,16 @@ class ConfigError(RallyCliError):
     """Raised when configuration is missing or invalid."""
 
 
+class ValidationError(RallyCliError, ValueError):
+    """Raised when user-supplied input is malformed (a bad FormattedID or type name).
+
+    Also subclasses ``ValueError`` so the edges that already catch that from
+    ``types`` keep working; being a ``RallyCliError`` is what makes the CLI's
+    ``except RallyCliError`` and the MCP ``_tool_errors`` wrapper translate it
+    instead of letting a raw traceback escape.
+    """
+
+
 class TemplateError(RallyCliError):
     """Raised when a template cannot be found, parsed, or rendered."""
 
