@@ -5,13 +5,10 @@ from __future__ import annotations
 import typer
 
 from rally_core.errors import RallyCliError
-from rally_core.query import quote_value
+from rally_core.query import PROJECT_FETCH, project_name_query
 
 from ..render import err_console, print_projects
 from . import build_client
-
-# Fields worth showing; Name/ObjectID feed the --project option elsewhere.
-_FETCH = ["Name", "ObjectID", "State", "Parent"]
 
 
 def projects_cmd(
@@ -22,13 +19,13 @@ def projects_cmd(
     as_json: bool = typer.Option(False, "--json", help="Emit raw JSON instead of a table."),
 ) -> None:
     """List projects (Name and ObjectID are what --project accepts)."""
-    query = f"(Name contains {quote_value(contains)})" if contains else None
+    query = project_name_query(contains)
     try:
         with build_client(ctx) as client:
             items = client.query(
                 "project",
                 query=query,
-                fetch=_FETCH,
+                fetch=PROJECT_FETCH,
                 order="Name",
                 workspace=workspace,
                 limit=limit,

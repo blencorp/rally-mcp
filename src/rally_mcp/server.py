@@ -18,7 +18,7 @@ from mcp.server.fastmcp import FastMCP
 from rally_core import config as config_mod
 from rally_core.client import RallyClient
 from rally_core.errors import RallyCliError
-from rally_core.query import build_query, quote_value, resolve_parent
+from rally_core.query import PROJECT_FETCH, build_query, project_name_query, resolve_parent
 from rally_core.types import resolve_type
 
 try:  # ToolError sends a clean message to the client (no traceback).
@@ -134,11 +134,10 @@ def create_server(
     @_tool_errors
     def rally_list_projects(contains: str | None = None, limit: int = 200) -> list[dict]:
         """List Rally projects (Name and ObjectID feed the ``project`` argument)."""
-        query = f"(Name contains {quote_value(contains)})" if contains else None
         return holder.get().query(
             "project",
-            query=query,
-            fetch=["Name", "ObjectID", "State", "Parent"],
+            query=project_name_query(contains),
+            fetch=PROJECT_FETCH,
             order="Name",
             limit=limit,
         )
