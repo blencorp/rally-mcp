@@ -115,6 +115,72 @@ def test_projects_contains_filter(tmp_path):
     assert 'Name contains "Plat"' in route.calls[0].request.url.params["query"]
 
 
+@respx.mock
+def test_projects_command_honors_configured_list(tmp_path):
+    projects = [
+        {"_type": "Project", "Name": "Platform", "ObjectID": 111, "State": "Open"},
+        {"_type": "Project", "Name": "Mobile", "ObjectID": 222, "State": "Open"},
+    ]
+    respx.get(f"{BASE_URL}/project").mock(
+        return_value=httpx.Response(200, json=query_result(projects))
+    )
+    env = _env(tmp_path, RALLY_PROJECTS="Mobile")
+    result = runner.invoke(app, ["projects"], env=env)
+    assert result.exit_code == 0, result.output
+    assert "Mobile" in result.output
+    assert "Platform" not in result.output
+
+    result = runner.invoke(app, ["projects", "--all"], env=env)
+    assert result.exit_code == 0, result.output
+    assert "Platform" in result.output and "Mobile" in result.output
+
+
+@respx.mock
+def test_query_command_ors_the_configured_projects(tmp_path):
+    # "Platform" is resolved to an OID; "222" is already one.
+    respx.get(f"{BASE_URL}/project").mock(
+        return_value=httpx.Response(
+            200, json=query_result([{"ObjectID": 111, "Name": "Platform"}])
+        )
+    )
+    items = [story(fid="US1", oid=1), story(fid="US2", oid=2)]
+    route = respx.get(f"{BASE_URL}/hierarchicalrequirement").mock(
+        return_value=httpx.Response(200, json=query_result(items))
+    )
+    result = runner.invoke(
+        app,
+        ["query", "-t", "story"],
+        env=_env(tmp_path, RALLY_PROJECTS="Platform,222"),
+    )
+    assert result.exit_code == 0, result.output
+    assert "US1" in result.output and "US2" in result.output
+    assert route.call_count == 1
+    assert route.calls[0].request.url.params["query"] == (
+        '((ScheduleState != "Accepted") AND '
+        "((Project.ObjectID = 111) OR (Project.ObjectID = 222)))"
+    )
+
+
+def test_create_refuses_to_guess_among_configured_projects(tmp_path):
+    result = runner.invoke(
+        app,
+        ["create", "defect", "--title", "Boom", "--set", "steps=1. x", "--dry-run"],
+        env=_env(tmp_path, RALLY_PROJECTS="A,B"),
+    )
+    assert result.exit_code == 1
+    assert "--project" in result.output
+
+
+def test_create_uses_a_single_configured_project(tmp_path):
+    result = runner.invoke(
+        app,
+        ["create", "defect", "--title", "Boom", "--set", "steps=1. x", "--dry-run"],
+        env=_env(tmp_path, RALLY_PROJECTS="OnlyOne"),
+    )
+    assert result.exit_code == 0, result.output
+    assert "OnlyOne" in result.output
+
+
 def test_config_show(tmp_path):
     result = runner.invoke(app, ["config", "show"], env=_env(tmp_path))
     assert result.exit_code == 0, result.output

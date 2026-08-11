@@ -28,7 +28,8 @@ python -m build                  # build wheel/sdist (hatchling)
 ```
 
 Requires Python 3.10+. Auth comes from `RALLY_API_KEY` (see the README); other env
-overrides: `RALLY_BASE_URL`, `RALLY_WORKSPACE`, `RALLY_PROJECT`.
+overrides: `RALLY_BASE_URL`, `RALLY_WORKSPACE`, `RALLY_PROJECT`, `RALLY_PROJECTS`
+(comma-separated).
 
 ## Architecture
 
@@ -83,6 +84,18 @@ Layers, from the edges inward:
 - `query()` transparently paginates (pagesize capped at 2000). `resolve_project()` caches
   name→`/project/{oid}` refs per client. `update_by_formatted_id`/`delete_by_formatted_id`
   derive the concrete type from the fetched object's `_ref` (more robust than the prefix).
+- **WSAPI's `project` param scopes to one project only.** `_apply_project_scope` handles the
+  three cases: none (unscoped), one (`project` + `projectScopeDown`, which includes children),
+  and several — which become an OR clause (`(Project.ObjectID = N)`) ANDed onto the query, so
+  a single request keeps `order`/`limit`/pagination global. Don't "fix" this back into a
+  per-project fan-out: N requests reintroduce per-project ordering and let a busy first
+  project starve the rest under a limit. The OR clause does not scope down to sub-projects.
+- `project=""` forces an unscoped query; `resolve_project()` relies on that to avoid
+  recursing into the scope list it is resolving, as do the project-listing paths.
+- `Config.scope_projects()` is the single place read-scope precedence lives (singular
+  `project` wins over `projects`); `Config.create_project()` is its write-side counterpart
+  and raises rather than picking a project for the user.
+- `combine()` takes `operator="AND"|"OR"`; both need WSAPI's binary nesting.
 
 ## Conventions
 

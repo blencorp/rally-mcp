@@ -40,6 +40,55 @@ def test_base_url_trailing_slash_stripped(tmp_path, monkeypatch):
     assert cfg.base_url == "https://x.example/v2.0"
 
 
+def test_projects_list_from_file(tmp_path, monkeypatch):
+    cfg_file = tmp_path / "config.toml"
+    cfg_file.write_text('projects = ["Project1", "Project2"]\n')
+    monkeypatch.delenv("RALLY_PROJECT", raising=False)
+    monkeypatch.delenv("RALLY_PROJECTS", raising=False)
+
+    cfg = C.load(path=cfg_file)
+    assert cfg.projects == ["Project1", "Project2"]
+    assert cfg.scope_projects() == ["Project1", "Project2"]
+
+
+def test_projects_env_is_comma_separated_and_wins(tmp_path, monkeypatch):
+    cfg_file = tmp_path / "config.toml"
+    cfg_file.write_text('projects = ["FromFile"]\n')
+    monkeypatch.delenv("RALLY_PROJECT", raising=False)
+    monkeypatch.setenv("RALLY_PROJECTS", "A, B ,")
+
+    cfg = C.load(path=cfg_file)
+    assert cfg.projects == ["A", "B"]
+
+
+def test_singular_project_wins_over_projects_list(tmp_path, monkeypatch):
+    cfg_file = tmp_path / "config.toml"
+    cfg_file.write_text('project = "Only"\nprojects = ["A", "B"]\n')
+    monkeypatch.delenv("RALLY_PROJECT", raising=False)
+    monkeypatch.delenv("RALLY_PROJECTS", raising=False)
+
+    cfg = C.load(path=cfg_file)
+    assert cfg.scope_projects() == ["Only"]
+    assert cfg.create_project() == "Only"
+
+
+def test_projects_rejects_non_list_value(tmp_path, monkeypatch):
+    cfg_file = tmp_path / "config.toml"
+    cfg_file.write_text("projects = 12\n")
+    monkeypatch.delenv("RALLY_PROJECTS", raising=False)
+    with pytest.raises(ConfigError):
+        C.load(path=cfg_file)
+
+
+def test_create_project_is_ambiguous_with_several():
+    cfg = C.Config(projects=["A", "B"])
+    with pytest.raises(ConfigError) as excinfo:
+        cfg.create_project()
+    assert "A, B" in str(excinfo.value)
+    assert C.Config(projects=["A"]).create_project() == "A"
+    assert C.Config().create_project() is None
+
+
 def test_require_api_key_raises():
     cfg = C.Config(api_key=None)
     with pytest.raises(ConfigError):

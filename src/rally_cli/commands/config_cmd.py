@@ -22,7 +22,8 @@ _CONFIG_TEMPLATE = """\
 base_url = "{base_url}"
 # api_key = "your-key"        # prefer the RALLY_API_KEY env var
 # workspace = "/workspace/12345"
-# project = "My Project"      # name, OID, or /project/12345 ref
+# project = "My Project"      # single default project: name, OID, or /project/12345 ref
+# projects = ["Team A", "Team B"]   # or several — reads span them all
 default_story_template = "user-story"
 default_defect_template = "defect"
 """
@@ -46,6 +47,7 @@ def show(ctx: typer.Context) -> None:
     table.add_row("api_key", cfg.redacted_api_key())
     table.add_row("workspace", cfg.workspace or "(not set)")
     table.add_row("project", cfg.project or "(not set)")
+    table.add_row("projects", ", ".join(cfg.projects) if cfg.projects else "(not set)")
     table.add_row("story template", cfg.default_story_template)
     table.add_row("defect template", cfg.default_defect_template)
     table.add_row("config file", str(config_mod.config_file()))

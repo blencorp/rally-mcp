@@ -10,7 +10,7 @@ from .config import Config
 from .errors import NotFoundError, RallyError
 
 # query.py imports this module only under TYPE_CHECKING, so this is not a cycle.
-from .query import quote_value
+from .query import combine, quote_value
 from .types import (
     ARTIFACT_TYPE,
     PREFIX_MAP,
@@ -129,6 +129,11 @@ class RallyClient:
 
         ``fetch`` may be a list of field names, ``True`` (fetch everything), or
         ``None`` (use DEFAULT_FETCH). ``limit`` caps the number of returned items.
+
+        ``project`` overrides the configured scope; pass ``""`` to force an
+        unscoped (workspace-wide) query. With no override, the scope comes from
+        :meth:`Config.scope_projects`, which may name several projects — see
+        :meth:`_apply_project_scope` for how each case is expressed.
         """
         params: dict[str, Any] = {}
         if query:
@@ -144,15 +149,13 @@ class RallyClient:
             params["workspace"] = workspace
         elif self.config.workspace:
             params["workspace"] = self.config.workspace
-        scope = project if project is not None else self.config.project
-        if scope:
-            params["project"] = self.resolve_project(scope)
-            params["projectScopeDown"] = str(project_scope_down).lower()
+
+        scopes = [project] if project is not None else self.config.scope_projects()
+        self._apply_project_scope(params, [s for s in scopes if s], project_scope_down)
 
         pagesize = max(1, min(pagesize, MAX_PAGESIZE))
         results: list[dict] = []
         start = 1
-        total = None
         while True:
             page_params = dict(params, start=start, pagesize=pagesize)
             wrapper = self._request("GET", f"/{wsapi_type}", params=page_params)
@@ -166,6 +169,41 @@ class RallyClient:
             if start > total or not batch:
                 break
         return results
+
+    def _apply_project_scope(
+        self, params: dict[str, Any], scopes: list[str], project_scope_down: bool
+    ) -> None:
+        """Scope a prepared query to zero, one, or several projects, in place.
+
+        WSAPI's ``project`` parameter takes a single project, so only the
+        one-project case can use it (and with it ``projectScopeDown``, which
+        pulls in sub-projects). Several projects become an OR clause ANDed onto
+        the query instead — one request, so ``order``, ``limit`` and pagination
+        still apply across the whole result set. The trade-off is that the
+        clause matches exactly the named projects, *not* their sub-projects; to
+        cover a subtree, name its parent as a single project.
+        """
+        if not scopes:
+            return
+        if len(scopes) == 1:
+            params["project"] = self.resolve_project(scopes[0])
+            params["projectScopeDown"] = str(project_scope_down).lower()
+            return
+        oids = []
+        for scope in scopes:
+            oid = self.resolve_project(scope).rstrip("/").rsplit("/", 1)[-1]
+            # ObjectID is numeric, so an unquoted comparison is safe — but only
+            # once we know it *is* numeric. resolve_project passes refs through
+            # untouched, so reject anything else rather than interpolate it into
+            # the query (quote_value's rationale, applied to a bare value).
+            if not oid.isdigit():
+                raise RallyError(
+                    f"Cannot scope to project '{scope}': expected a numeric ObjectID "
+                    f"or a /project/{{oid}} ref, got '{oid}'."
+                )
+            oids.append(oid)
+        clause = combine([f"(Project.ObjectID = {oid})" for oid in oids], operator="OR")
+        params["query"] = combine([params.get("query"), clause])
 
     def get(self, wsapi_type: str, object_id: str | int, *, fetch: list[str] | bool = True) -> dict:
         """Fetch a single object by its ObjectID."""
@@ -300,11 +338,13 @@ class RallyClient:
             ref = f"/project/{value}"
             self._project_cache[value] = ref
             return ref
-        # Look up by name.
+        # Look up by name. project="" keeps this unscoped — scoping it would
+        # recurse back through the configured project list we are resolving.
         results = self.query(
             "project",
             query=f"(Name = {quote_value(value)})",
             fetch=["ObjectID", "Name"],
+            project="",
             limit=1,
         )
         if not results:

@@ -75,3 +75,49 @@ def test_rally_get_translates_bad_formatted_id(config):
     mcp = create_server(client=RallyClient(config))
     with pytest.raises(ToolError):
         asyncio.run(mcp.call_tool("rally_get", {"formatted_id": "not-an-id"}))
+
+
+@respx.mock
+def test_list_projects_tool_honors_configured_list(config):
+    config.projects = ["Mobile"]
+    projects = [
+        {"_type": "Project", "Name": "Platform", "ObjectID": 111},
+        {"_type": "Project", "Name": "Mobile", "ObjectID": 222},
+    ]
+    respx.get(f"{BASE_URL}/project").mock(
+        return_value=httpx.Response(200, json=query_result(projects))
+    )
+    mcp = create_server(client=RallyClient(config))
+    scoped = str(asyncio.run(mcp.call_tool("rally_list_projects", {})))
+    assert "Mobile" in scoped and "Platform" not in scoped
+
+    every = str(asyncio.run(mcp.call_tool("rally_list_projects", {"all_projects": True})))
+    assert "Mobile" in every and "Platform" in every
+
+
+@respx.mock
+def test_query_tool_ors_the_configured_projects(config):
+    config.projects = ["111", "222"]
+    items = [story(fid="US1", oid=1), story(fid="US2", oid=2)]
+    route = respx.get(f"{BASE_URL}/hierarchicalrequirement").mock(
+        return_value=httpx.Response(200, json=query_result(items))
+    )
+    mcp = create_server(client=RallyClient(config))
+    result = str(asyncio.run(mcp.call_tool("rally_query", {"type": "story"})))
+    assert "US1" in result and "US2" in result
+    assert route.call_count == 1
+    assert route.calls[0].request.url.params["query"] == (
+        '((ScheduleState != "Accepted") AND '
+        "((Project.ObjectID = 111) OR (Project.ObjectID = 222)))"
+    )
+
+
+def test_create_tool_refuses_to_guess_among_configured_projects(config):
+    config.projects = ["A", "B"]
+    mcp = create_server(client=RallyClient(config))
+    try:
+        asyncio.run(mcp.call_tool("rally_create_story", {"name": "X"}))
+    except Exception as exc:  # ToolError, or whatever the mcp version raises
+        assert "A, B" in str(exc)
+    else:
+        raise AssertionError("expected the ambiguous-project error")

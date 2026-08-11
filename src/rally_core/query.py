@@ -69,19 +69,19 @@ def _is_single_group(expr: str) -> bool:
     return depth == 0
 
 
-def combine(clauses: list[str]) -> str | None:
-    """Combine query clauses with AND using WSAPI's binary-nesting syntax.
+def combine(clauses: list[str | None], *, operator: str = "AND") -> str | None:
+    """Combine query clauses using WSAPI's binary-nesting syntax.
 
-    Rally requires each AND to wrap exactly two operands, e.g.
+    Rally requires each operator to wrap exactly two operands, e.g.
     ``(((a) AND (b)) AND (c))``. Empty clauses are dropped; an empty list
-    returns ``None``.
+    returns ``None``. ``operator`` may be ``AND`` (the default) or ``OR``.
     """
-    clauses = [c for c in clauses if c]
-    if not clauses:
+    kept = [c for c in clauses if c]
+    if not kept:
         return None
-    expr = clauses[0]
-    for clause in clauses[1:]:
-        expr = f"({expr} AND {clause})"
+    expr = kept[0]
+    for clause in kept[1:]:
+        expr = f"({expr} {operator} {clause})"
     return expr
 
 
@@ -153,6 +153,35 @@ def project_name_query(contains: str | None) -> str | None:
     if not contains:
         return None
     return f"(Name contains {quote_value(contains)})"
+
+
+def _project_identities(item: dict) -> set[str]:
+    """Return the lowercased values a config entry may name this project by."""
+    keys: set[str] = set()
+    name = item.get("Name")
+    if name:
+        keys.add(str(name).strip().lower())
+    oid = item.get("ObjectID")
+    if oid is not None:
+        keys.add(str(oid).lower())
+        keys.add(f"/project/{oid}".lower())
+    ref = item.get("_ref")
+    if ref:
+        keys.add(str(ref).strip().lower())
+        keys.add("/project/" + str(ref).rstrip("/").rsplit("/", 1)[-1].lower())
+    return keys
+
+
+def filter_projects(items: list[dict], wanted: list[str]) -> list[dict]:
+    """Keep only the projects named by ``wanted`` (names, OIDs, or refs).
+
+    An empty ``wanted`` means "no filter" and passes everything through, so
+    callers can hand it the configured project list unconditionally.
+    """
+    targets = {w.strip().lower() for w in wanted if w and w.strip()}
+    if not targets:
+        return list(items)
+    return [item for item in items if _project_identities(item) & targets]
 
 
 def resolve_parent(client: RallyClient, parent: str) -> str:

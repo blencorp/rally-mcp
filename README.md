@@ -31,9 +31,36 @@ export RALLY_API_KEY="_your_key_here"
 ```
 
 Authentication uses the `zsessionid` header (not `Authorization: Bearer`). Other env
-overrides: `RALLY_BASE_URL`, `RALLY_WORKSPACE`, `RALLY_PROJECT`. Configuration
-precedence is **environment variable → config file → built-in default**; the CLI reads
-an optional `~/.config/rally-mcp/config.toml` (`rally config init` scaffolds it).
+overrides: `RALLY_BASE_URL`, `RALLY_WORKSPACE`, `RALLY_PROJECT`, `RALLY_PROJECTS`.
+Configuration precedence is **environment variable → config file → built-in default**;
+the CLI reads an optional `~/.config/rally-mcp/config.toml` (`rally config init`
+scaffolds it).
+
+### Default project scope
+
+Set one project, or several, and reads use them when no project is given explicitly:
+
+```toml
+[rally]
+project = "My Team"                  # a single default, or…
+projects = ["Team A", "Team B"]      # …several (RALLY_PROJECTS="Team A,Team B")
+```
+
+Entries are project names, ObjectIDs, or `/project/12345` refs. `project` (singular)
+wins if both are set. With several projects configured:
+
+- `rally query` / `rally_query` add an OR clause to the query
+  (`((Project.ObjectID = 111) OR (Project.ObjectID = 222))`) rather than issuing
+  one request per project, so `--order`, `--limit`, and pagination still apply
+  across the whole result set. `--project` overrides the list entirely.
+- `rally projects` / `rally_list_projects` show only the configured projects;
+  pass `--all` (`all_projects=true`) to list everything the key can reach.
+- `rally create` refuses to guess which project to create in — pass `--project`.
+
+**Sub-projects:** a single `project` uses Rally's `projectScopeDown`, which includes
+its children. The multi-project OR clause matches only the projects you name. If your
+projects share a parent, prefer the singular `project` set to that parent — it covers
+the whole subtree in one query and is the better fit.
 
 ## CLI
 

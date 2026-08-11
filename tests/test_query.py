@@ -124,3 +124,38 @@ def test_resolve_parent_looks_up_formatted_id(config):
 def test_resolve_parent_passthrough(config):
     with RallyClient(config) as client:
         assert Q.resolve_parent(client, "/portfolioitem/feature/9") == "/portfolioitem/feature/9"
+
+
+def _project(name, oid):
+    return {
+        "_type": "Project",
+        "_ref": f"{BASE_URL}/project/{oid}",
+        "Name": name,
+        "ObjectID": oid,
+    }
+
+
+def test_filter_projects_matches_names_oids_and_refs():
+    items = [_project("Platform", 111), _project("Mobile", 222), _project("Data", 333)]
+    by_name = Q.filter_projects(items, ["platform"])  # case-insensitive
+    assert [p["Name"] for p in by_name] == ["Platform"]
+
+    by_oid = Q.filter_projects(items, ["222"])
+    assert [p["Name"] for p in by_oid] == ["Mobile"]
+
+    by_ref = Q.filter_projects(items, ["/project/333"])
+    assert [p["Name"] for p in by_ref] == ["Data"]
+
+    by_url = Q.filter_projects(items, [f"{BASE_URL}/project/111"])
+    assert [p["Name"] for p in by_url] == ["Platform"]
+
+
+def test_filter_projects_empty_wanted_passes_everything_through():
+    items = [_project("Platform", 111)]
+    assert Q.filter_projects(items, []) == items
+    assert Q.filter_projects(items, ["  "]) == items
+
+
+def test_filter_projects_drops_unconfigured():
+    items = [_project("Platform", 111), _project("Mobile", 222)]
+    assert Q.filter_projects(items, ["Mobile", "Nope"]) == [items[1]]

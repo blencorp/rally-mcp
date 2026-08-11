@@ -18,7 +18,13 @@ from mcp.server.mcpserver import MCPServer
 from rally_core import config as config_mod
 from rally_core.client import RallyClient
 from rally_core.errors import RallyCliError
-from rally_core.query import PROJECT_FETCH, build_query, project_name_query, resolve_parent
+from rally_core.query import (
+    PROJECT_FETCH,
+    build_query,
+    filter_projects,
+    project_name_query,
+    resolve_parent,
+)
 from rally_core.types import resolve_type
 
 try:  # ToolError sends a clean message to the client (no traceback).
@@ -98,6 +104,8 @@ def create_server(
         ``type`` is a friendly name (story, defect, task, feature, artifact, ...).
         Filters are AND-combined; ``owner="me"`` resolves to the current user.
         Without an explicit ``state``, Accepted items are excluded by default.
+        Without an explicit ``project``, the search spans every project in the
+        user's configured project list.
         """
         wsapi_type = _resolve(type)
         client = holder.get()
@@ -132,15 +140,26 @@ def create_server(
 
     @mcp.tool()
     @_tool_errors
-    def rally_list_projects(contains: str | None = None, limit: int = 200) -> list[dict]:
-        """List Rally projects (Name and ObjectID feed the ``project`` argument)."""
-        return holder.get().query(
+    def rally_list_projects(
+        contains: str | None = None, limit: int = 200, all_projects: bool = False
+    ) -> list[dict]:
+        """List Rally projects (Name and ObjectID feed the ``project`` argument).
+
+        Restricted to the configured ``projects`` list when one is set; pass
+        ``all_projects=true`` to list every project the API key can reach.
+        """
+        client = holder.get()
+        wanted = [] if all_projects else client.config.projects
+        items = client.query(
             "project",
             query=project_name_query(contains),
             fetch=PROJECT_FETCH,
             order="Name",
-            limit=limit,
+            # Filter after fetching, so the cap can't trim configured projects.
+            limit=None if wanted else limit,
+            project="",
         )
+        return filter_projects(items, wanted)[:limit]
 
     # -- write tools ----------------------------------------------------
     if not read_only:
@@ -240,6 +259,9 @@ def _create(
         fields["Description"] = description
     if extra:
         fields.update(extra)
+    if project is None:
+        # Falls back to the configured project; errors if several are configured.
+        project = client.config.create_project()
     if project is not None:
         fields["Project"] = client.resolve_project(project)
     if parent is not None:

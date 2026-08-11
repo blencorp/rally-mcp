@@ -64,7 +64,11 @@ def _create(
 
     # Reference fields. On a dry run we avoid network lookups (and don't require an
     # API key), showing the raw values instead.
-    project_value = project if project is not None else config.project
+    try:
+        project_value = project if project is not None else config.create_project()
+    except RallyCliError as exc:
+        err_console.print(f"[red]Error:[/red] {exc} Use --project.")
+        raise typer.Exit(1) from exc
     parent_value = parent
 
     if dry_run:

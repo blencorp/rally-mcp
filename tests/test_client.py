@@ -143,6 +143,99 @@ def test_resolve_project_passthrough(config):
 
 
 @respx.mock
+def test_configured_projects_scope_a_single_query(config):
+    config.projects = ["11"]
+    route = respx.get(f"{BASE_URL}/hierarchicalrequirement").mock(
+        return_value=httpx.Response(200, json=query_result([story()]))
+    )
+    with RallyClient(config) as client:
+        client.query("hierarchicalrequirement")
+    assert route.calls[0].request.url.params["project"] == "/project/11"
+
+
+@respx.mock
+def test_several_projects_become_one_or_clause(config):
+    config.projects = ["11", "22"]
+    route = respx.get(f"{BASE_URL}/hierarchicalrequirement").mock(
+        return_value=httpx.Response(200, json=query_result([story()]))
+    )
+    with RallyClient(config) as client:
+        client.query("hierarchicalrequirement")
+
+    # One request, so order/limit/pagination still span the whole result set.
+    assert route.call_count == 1
+    params = route.calls[0].request.url.params
+    assert "project" not in params
+    assert params["query"] == "((Project.ObjectID = 11) OR (Project.ObjectID = 22))"
+
+
+@respx.mock
+def test_project_or_clause_is_anded_onto_the_caller_query(config):
+    config.projects = ["11", "22"]
+    route = respx.get(f"{BASE_URL}/hierarchicalrequirement").mock(
+        return_value=httpx.Response(200, json=query_result([story()]))
+    )
+    with RallyClient(config) as client:
+        client.query("hierarchicalrequirement", query='(ScheduleState = "Defined")')
+
+    assert route.calls[0].request.url.params["query"] == (
+        '((ScheduleState = "Defined") AND '
+        "((Project.ObjectID = 11) OR (Project.ObjectID = 22)))"
+    )
+
+
+@respx.mock
+def test_explicit_project_overrides_configured_list(config):
+    config.projects = ["11", "22"]
+    route = respx.get(f"{BASE_URL}/hierarchicalrequirement").mock(
+        return_value=httpx.Response(200, json=query_result([story()]))
+    )
+    with RallyClient(config) as client:
+        client.query("hierarchicalrequirement", project="33")
+    assert route.call_count == 1
+    assert route.calls[0].request.url.params["project"] == "/project/33"
+    assert "query" not in route.calls[0].request.url.params
+
+
+@respx.mock
+def test_empty_project_forces_an_unscoped_query(config):
+    config.projects = ["11", "22"]
+    route = respx.get(f"{BASE_URL}/hierarchicalrequirement").mock(
+        return_value=httpx.Response(200, json=query_result([story()]))
+    )
+    with RallyClient(config) as client:
+        client.query("hierarchicalrequirement", project="")
+    assert route.call_count == 1
+    assert "project" not in route.calls[0].request.url.params
+    assert "query" not in route.calls[0].request.url.params
+
+
+def test_non_numeric_project_ref_is_rejected_not_interpolated(config):
+    # resolve_project passes /project/... refs through untouched, so a hostile
+    # entry must be refused rather than spliced into the OR clause.
+    config.projects = ["/project/11", '/project/1) OR (Name != "']
+    with RallyClient(config) as client:
+        with pytest.raises(RallyError) as excinfo:
+            client.query("hierarchicalrequirement")
+    assert "numeric ObjectID" in str(excinfo.value)
+
+
+@respx.mock
+def test_limit_applies_across_all_configured_projects(config):
+    # The one-request form means a busy first project can't starve the rest:
+    # the limit is applied by Rally over the whole OR'd result set.
+    config.projects = ["11", "22"]
+    items = [story(fid=f"US{i}", oid=i) for i in range(1, 6)]
+    route = respx.get(f"{BASE_URL}/hierarchicalrequirement").mock(
+        return_value=httpx.Response(200, json=query_result(items, total=5))
+    )
+    with RallyClient(config) as client:
+        results = client.query("hierarchicalrequirement", limit=3)
+    assert len(results) == 3
+    assert route.call_count == 1
+
+
+@respx.mock
 def test_update_posts_typed_body(config):
     captured = {}
 
