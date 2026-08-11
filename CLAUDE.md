@@ -9,7 +9,7 @@ API (WSAPI v2.0). It ships three pieces over one shared core:
 
 - **`rally_core`** — a presentation-free library (no Typer/Rich/MCP) wrapping the WSAPI.
 - **`rally` CLI** (`rally_cli`) — a Typer app; Rich for humans, `--json` for scripts.
-- **`rally-mcp` server** (`rally_mcp`) — a FastMCP stdio server exposing Rally to MCP clients.
+- **`rally-mcp` server** (`rally_mcp`) — an MCP stdio server exposing Rally to MCP clients.
 
 `rally_core` is the single source of truth for talking to Rally; the CLI and MCP server
 are thin adapters over it. New Rally capabilities go in `rally_core` first, then get
@@ -50,7 +50,7 @@ Layers, from the edges inward:
   and `parse_set_options`. Commands are the only CLI layer that touches Typer/prompting; they
   catch `RallyCliError` and translate to `typer.Exit(1)` with a red error line. `render.py`
   owns all Rich/JSON output.
-- **`rally_mcp/server.py`** — `create_server(...)` builds a `FastMCP("rally")` and registers
+- **`rally_mcp/server.py`** — `create_server(...)` builds an `MCPServer("rally")` and registers
   tools. Tools are **sync** functions returning structured dicts/lists (never Rich output).
   A `_ClientHolder` builds the `RallyClient` lazily on first use so tool discovery works
   without credentials. `RallyCliError` is translated to `ToolError`.
