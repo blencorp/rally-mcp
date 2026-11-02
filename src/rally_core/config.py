@@ -8,9 +8,10 @@ The config file lives at ``$XDG_CONFIG_HOME/rally-mcp/config.toml`` (defaulting 
 
 from __future__ import annotations
 
+import difflib
 import os
 import sys
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, fields, replace
 from pathlib import Path
 
 if sys.version_info >= (3, 11):
@@ -82,10 +83,34 @@ def _read_file(path: Path) -> dict:
             data = tomllib.load(fh)
     except (OSError, tomllib.TOMLDecodeError) as exc:
         raise ConfigError(f"Could not read config file {path}: {exc}") from exc
-    # Accept either a top-level [rally] table or bare top-level keys.
+    # Accept either a top-level [rally] table or bare top-level keys. In the bare
+    # form, other tables belong to someone else and are left alone.
     if "rally" in data and isinstance(data["rally"], dict):
-        return data["rally"]
-    return data
+        values = data["rally"]
+    else:
+        values = {k: v for k, v in data.items() if not isinstance(v, dict)}
+    _reject_unknown_keys(values, path)
+    return values
+
+
+def _reject_unknown_keys(values: dict, path: Path) -> None:
+    """Raise on keys Config doesn't know, rather than silently dropping them.
+
+    A typo (or a plausible-looking ``projects = [...]``) would otherwise be
+    parsed and ignored, leaving the user believing a setting is in effect.
+    """
+    known = [f.name for f in fields(Config)]
+    unknown = sorted(set(values) - set(known))
+    if not unknown:
+        return
+    hints = []
+    for key in unknown:
+        close = difflib.get_close_matches(key, known, n=1)
+        hints.append(f"'{key}' (did you mean '{close[0]}'?)" if close else f"'{key}'")
+    raise ConfigError(
+        f"Unknown key(s) in {path}: {', '.join(hints)}. "
+        f"Valid keys: {', '.join(known)}."
+    )
 
 
 def load(*, path: Path | None = None) -> Config:

@@ -34,12 +34,33 @@ Authentication uses the `zsessionid` header (not `Authorization: Bearer`). Other
 overrides: `RALLY_BASE_URL`, `RALLY_WORKSPACE`, `RALLY_PROJECT`. Configuration
 precedence is **environment variable → config file → built-in default**; the CLI reads
 an optional `~/.config/rally-mcp/config.toml` (`rally config init` scaffolds it).
+Unknown keys in the config file are an error, not silently ignored.
+
+### Default project
+
+Set one default project and override it per call when you need another:
+
+```toml
+[rally]
+project = "My Team"   # name, OID, or /project/12345 ref; sub-projects included
+```
+
+- CLI: `--project` overrides it; repeat it (`-p "Team A" -p "Team B"`) to match any
+  of several projects. `--project ""` queries the whole workspace.
+- MCP: tools use the default unless the prompt names a project, in which case the
+  model passes `project` (a name, or a list of names for `rally_query`). Creates also
+  file into the default project.
+
+A list of projects matches exactly those projects, **not** their sub-projects (a
+single project includes its sub-projects). If the projects share a parent, name the
+parent instead.
 
 ## CLI
 
 ```bash
 rally get US1234                              # look up by FormattedID (type inferred)
 rally query --owner me --project "My Team"    # your open stories + defects (excludes Accepted)
+rally query -p "Team A" -p "Team B"          # items in either project
 rally query -t defect --state Open            # defects in a specific state
 rally create story --title "New thing"        # create from a Markdown+frontmatter template
 rally create defect --title "Boom" --dry-run  # preview the payload, no network
@@ -81,11 +102,11 @@ npx @modelcontextprotocol/inspector rally-mcp
 
 | Tool | Notes |
 |---|---|
-| `rally_query` | Filtered list (type/query/project/owner/state/contains/order/limit) |
+| `rally_query` | Filtered list (type/query/project/owner/state/contains/order/limit); `project` defaults to config, accepts a list |
 | `rally_get` | Fetch one item by FormattedID |
 | `rally_list_projects` | Projects (Name/ObjectID for `project` args) |
-| `rally_create_story` | Create a user story |
-| `rally_create_defect` | Create a defect |
+| `rally_create_story` | Create a user story (in the configured project unless `project` is given) |
+| `rally_create_defect` | Create a defect (in the configured project unless `project` is given) |
 | `rally_update` | Update fields on an item by FormattedID |
 | `rally_delete` | **Gated** — registered only when `RALLY_MCP_ALLOW_DELETE=1` |
 

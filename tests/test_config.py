@@ -49,3 +49,18 @@ def test_require_api_key_raises():
 def test_redacted_api_key():
     assert C.Config(api_key="abcdefghij").redacted_api_key() == "abcd…ghij"
     assert C.Config(api_key=None).redacted_api_key() == "(not set)"
+
+
+def test_unknown_key_is_rejected_with_hint(tmp_path):
+    # `projects = [...]` used to be parsed and silently dropped.
+    cfg_file = tmp_path / "config.toml"
+    cfg_file.write_text('[rally]\nprojects = ["Team A", "Team B"]\n')
+    with pytest.raises(ConfigError, match="'projects' \\(did you mean 'project'\\?\\)"):
+        C.load(path=cfg_file)
+
+
+def test_bare_keys_ignore_foreign_tables(tmp_path, monkeypatch):
+    monkeypatch.delenv("RALLY_PROJECT", raising=False)
+    cfg_file = tmp_path / "config.toml"
+    cfg_file.write_text('project = "Team A"\n[other_tool]\nfoo = 1\n')
+    assert C.load(path=cfg_file).project == "Team A"

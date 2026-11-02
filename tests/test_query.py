@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import httpx
+import pytest
 import respx
 from conftest import BASE_URL, query_result, story
 
@@ -124,3 +125,9 @@ def test_resolve_parent_looks_up_formatted_id(config):
 def test_resolve_parent_passthrough(config):
     with RallyClient(config) as client:
         assert Q.resolve_parent(client, "/portfolioitem/feature/9") == "/portfolioitem/feature/9"
+
+
+def test_combine_or_operator():
+    assert Q.combine(["(a)", "(b)", "(c)"], operator="OR") == "(((a) OR (b)) OR (c))"
+    with pytest.raises(ValueError):
+        Q.combine(["(a)"], operator="XOR")
