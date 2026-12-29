@@ -2,6 +2,8 @@
 
 [![CI](https://github.com/blencorp/rally-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/blencorp/rally-mcp/actions/workflows/ci.yml)
 
+> **Unofficial, not affiliated with or endorsed by Broadcom.**
+
 Rally (Broadcom Agile Central) integration for the Web Services API (WSAPI v2.0),
 shipped as three pieces over one shared core:
 
@@ -20,20 +22,59 @@ for talking to Rally.
 pip install -e ".[dev]"     # from a clone (editable + pytest/respx/ruff)
 ```
 
-Requires Python 3.10+.
+Requires Python 3.10+. This installs two commands, `rally` and `rally-mcp`.
+
+**`rally` not found / not recognized?** pip put the commands in a directory that isn't
+on your `PATH`. This is common on Windows, where pip falls back to a per-user install
+if Python lives in `Program Files`. Print that per-user directory with:
+
+```powershell
+python -c "import sysconfig; print(sysconfig.get_path('scripts', 'nt_user'))"
+```
+
+Add it to your `PATH` and open a new terminal, or use the full path to `rally.exe` and
+`rally-mcp.exe`.
 
 ## Authenticate
 
-Create an API key at <https://rally1.rallydev.com/login/accounts/index.html#/keys>, then:
+Create an API key in Rally. On the default instance, that's
+<https://rally1.rallydev.com/login/accounts/index.html#/keys>. Then set it:
 
 ```bash
-export RALLY_API_KEY="_your_key_here"
+export RALLY_API_KEY="_your_key_here"      # macOS / Linux
 ```
 
-Authentication uses the `zsessionid` header (not `Authorization: Bearer`). Other env
-overrides: `RALLY_BASE_URL`, `RALLY_WORKSPACE`, `RALLY_PROJECT`. Configuration
-precedence is **environment variable → config file → built-in default**; the CLI reads
-an optional `~/.config/rally-mcp/config.toml` (`rally config init` scaffolds it).
+```powershell
+$env:RALLY_API_KEY = "_your_key_here"      # Windows PowerShell (current session)
+```
+
+> **Not on `rally1.rallydev.com`?** If you sign in to Rally at a different host (a
+> government cloud instance, for example), create the key there and also set
+> `RALLY_BASE_URL` (or `base_url` in the config file) to
+> `https://<your-rally-host>/slm/webservice/v2.0`. Otherwise requests go to `rally1`
+> and authentication fails.
+
+Authentication uses the `zsessionid` header (not `Authorization: Bearer`).
+
+## Configure
+
+The CLI and the MCP server read the same optional config file,
+`~/.config/rally-mcp/config.toml`. `rally config init` creates it, `rally config path`
+prints its location, and `rally config show` prints the settings in effect (API key
+redacted). All supported keys:
+
+```toml
+[rally]
+base_url = "https://rally1.rallydev.com/slm/webservice/v2.0"
+# api_key = "_your_key_here"           # prefer RALLY_API_KEY; this is plain text
+# workspace = "/workspace/12345"
+# project = "My Team"
+default_story_template = "user-story"  # used by `rally create story`
+default_defect_template = "defect"     # used by `rally create defect`
+```
+
+`RALLY_API_KEY`, `RALLY_BASE_URL`, `RALLY_WORKSPACE`, and `RALLY_PROJECT` override the
+matching keys. Precedence is **environment variable → config file → built-in default**.
 Unknown keys in the config file are an error, not silently ignored.
 
 ### Default project
@@ -75,13 +116,14 @@ Every command takes `--json` for machine-readable output.
 
 ## MCP server
 
-Run over stdio (the standard transport for Claude Desktop / Claude Code):
+Run over stdio:
 
 ```bash
 rally-mcp
 ```
 
-Add it to an MCP client config, e.g. Claude Code:
+It works with any MCP client that supports stdio servers. Most take a JSON config like
+this (the file location and top-level key vary by client):
 
 ```json
 {
@@ -92,6 +134,18 @@ Add it to an MCP client config, e.g. Claude Code:
     }
   }
 }
+```
+
+- Leave out `env` if the key is in the config file.
+- If you aren't on `rally1` and `base_url` isn't in the config file, add
+  `"RALLY_BASE_URL": "https://<your-rally-host>/slm/webservice/v2.0"` to `env`.
+- If `rally-mcp` isn't on your `PATH`, use its full path as `command`. On Windows,
+  escape the backslashes in JSON (`C:\\path\\to\\rally-mcp.exe`).
+
+Some clients can add it from the command line instead. For example, in Claude Code:
+
+```bash
+claude mcp add rally --scope user -e RALLY_API_KEY=_your_key_here -- rally-mcp
 ```
 
 Inspect it interactively:
