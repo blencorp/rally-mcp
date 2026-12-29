@@ -21,9 +21,10 @@ from rally_core.errors import RallyCliError
 from rally_core.query import (
     PROJECT_FETCH,
     build_query,
+    item_type,
     project_name_query,
     query_type,
-    resolve_parent,
+    resolve_parent_fields,
 )
 from rally_core.types import resolve_type
 
@@ -196,8 +197,8 @@ def create_server(
             """Create a defect and return it.
 
             ``project`` defaults to the configured project; pass it only when the
-            user names a different one. ``parent`` may be a story/feature
-            FormattedID or a ref; ``fields`` supplies additional Rally fields
+            user names a different one. ``parent`` may be a story
+            FormattedID or a ref, not a feature; ``fields`` supplies additional Rally fields
             (e.g. Severity, Priority).
             """
             return _create(
@@ -223,7 +224,8 @@ def create_server(
             if project is not None:
                 payload["Project"] = client.resolve_project(project)
             if parent is not None:
-                payload["Parent"] = resolve_parent(client, parent)
+                child_type = item_type(client, formatted_id)
+                payload.update(resolve_parent_fields(client, child_type, parent))
             if not payload:
                 raise ToolError("Nothing to update: provide fields, project, or parent.")
             return client.update_by_formatted_id(formatted_id, payload)
@@ -272,5 +274,5 @@ def _create(
     if project:
         fields["Project"] = client.resolve_project(project)
     if parent is not None:
-        fields["Parent"] = resolve_parent(client, parent)
+        fields.update(resolve_parent_fields(client, wsapi_type, parent))
     return client.create(wsapi_type, fields)

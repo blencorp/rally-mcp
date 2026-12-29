@@ -5,7 +5,7 @@ from __future__ import annotations
 import typer
 
 from rally_core.errors import RallyCliError
-from rally_core.query import resolve_parent
+from rally_core.query import item_type, resolve_parent_fields
 from rally_core.types import resolve_type
 
 from ..render import console, err_console, print_created
@@ -47,7 +47,8 @@ def update_cmd(
             if project is not None:
                 fields["Project"] = client.resolve_project(project)
             if parent is not None:
-                fields["Parent"] = resolve_parent(client, parent)
+                child_type = item_type(client, formatted_id, wsapi_type)
+                fields.update(resolve_parent_fields(client, child_type, parent))
 
             _preview(formatted_id, fields)
             if not assume_yes and not typer.confirm(

@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from typing import TYPE_CHECKING
 
 from .errors import ValidationError
-from .types import ARTIFACT_TYPE, SCHEDULABLE_ARTIFACT_TYPE
+from .types import ARTIFACT_TYPE, SCHEDULABLE_ARTIFACT_TYPE, type_for_formatted_id
 
 if TYPE_CHECKING:  # pragma: no cover
     from .client import RallyClient
@@ -223,3 +223,51 @@ def resolve_parent(client: RallyClient, parent: str) -> str:
         return parent
     item = client.get_by_formatted_id(parent, fetch=["FormattedID"])
     return item["_ref"]
+
+
+def parent_field(child_type: str, parent_type: str | None) -> str:
+    """Return the field that links a ``child_type`` item to its parent.
+
+    Rally has no single parent field. A story's ``Parent`` only takes another
+    story; a feature goes in ``PortfolioItem``. Defects link to a story through
+    ``Requirement``, and tasks and test cases through ``WorkProduct``.
+    """
+    parent_is_portfolio = (parent_type or "").startswith("portfolioitem")
+    if child_type == "hierarchicalrequirement":
+        return "PortfolioItem" if parent_is_portfolio else "Parent"
+    if child_type == "defect":
+        if parent_is_portfolio:
+            raise ValidationError(
+                "A defect's parent must be a user story, not a portfolio item such as a feature."
+            )
+        return "Requirement"
+    if child_type in ("task", "testcase"):
+        return "WorkProduct"
+    return "Parent"
+
+
+def parent_type_offline(parent: str) -> str | None:
+    """Infer a parent's type from its ref or FormattedID prefix, without a lookup.
+
+    Returns ``None`` for an unrecognized prefix.
+    """
+    if parent.startswith("/") or parent.startswith("http"):
+        path = parent.split("/webservice/v2.0/", 1)[-1].strip("/")
+        return path.rsplit("/", 1)[0].lower()
+    return type_for_formatted_id(parent)
+
+
+def resolve_parent_fields(client: RallyClient, child_type: str, parent: str) -> dict[str, str]:
+    """Resolve ``parent`` and return the ``{field: ref}`` to write on the child."""
+    ref = resolve_parent(client, parent)
+    return {parent_field(child_type, parent_type_offline(ref)): ref}
+
+
+def item_type(client: RallyClient, formatted_id: str, wsapi_type: str | None = None) -> str:
+    """Return an item's concrete type, looking it up only if the prefix is unknown."""
+    known = wsapi_type if wsapi_type != ARTIFACT_TYPE else None
+    known = known or type_for_formatted_id(formatted_id)
+    if known:
+        return known
+    item = client.get_by_formatted_id(formatted_id, fetch=["FormattedID"])
+    return client._type_from_ref(item)

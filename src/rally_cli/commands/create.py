@@ -9,7 +9,7 @@ import typer
 from rally_core import templates as templates_mod
 from rally_core.config import Config
 from rally_core.errors import RallyCliError
-from rally_core.query import resolve_parent
+from rally_core.query import parent_field, parent_type_offline, resolve_parent_fields
 from rally_core.types import element_name
 
 from ..render import console, err_console, print_created
@@ -71,7 +71,12 @@ def _create(
         if project_value and "Project" not in fields:
             fields["Project"] = project_value
         if parent_value:
-            fields["Parent"] = parent_value
+            try:
+                field = parent_field(wsapi_type, parent_type_offline(parent_value))
+            except RallyCliError as exc:
+                err_console.print(f"[red]Error:[/red] {exc}")
+                raise typer.Exit(1) from exc
+            fields[field] = parent_value
         payload = {element_name(wsapi_type): fields}
         console.print(f"[bold]POST[/bold] {config.base_url}/{wsapi_type}/create")
         console.print_json(json.dumps(payload, default=str))
@@ -83,7 +88,7 @@ def _create(
             if project_value:
                 fields["Project"] = client.resolve_project(project_value)
             if parent_value:
-                fields["Parent"] = resolve_parent(client, parent_value)
+                fields.update(resolve_parent_fields(client, wsapi_type, parent_value))
 
             _preview(wsapi_type, fields)
             if not assume_yes and not typer.confirm("Create this item in Rally?", default=True):
@@ -145,7 +150,7 @@ def defect(
         None, "--set", "-s", help="Set a template variable or Rally field: KEY=VALUE (repeatable)."
     ),
     project: str = typer.Option(None, "--project", "-p", help="Project name, OID, or ref."),
-    parent: str = typer.Option(None, "--parent", help="Parent story/feature FormattedID or ref."),
+    parent: str = typer.Option(None, "--parent", help="Parent story FormattedID or ref."),
     dry_run: bool = typer.Option(False, "--dry-run", help="Print the payload without creating."),
     no_input: bool = typer.Option(False, "--no-input", help="Never prompt; error on missing vars."),
     assume_yes: bool = typer.Option(False, "--yes", "-y", help="Skip the confirmation prompt."),
