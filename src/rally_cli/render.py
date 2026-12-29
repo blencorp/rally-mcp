@@ -26,7 +26,10 @@ TABLE_COLUMNS = [
 def _ref_display(value: Any) -> str:
     """Render a Rally value: reference objects show their _refObjectName."""
     if isinstance(value, dict):
-        return value.get("_refObjectName") or value.get("Name") or value.get("_ref", "") or ""
+        name = value.get("_refObjectName") or value.get("Name")
+        if not name and "Count" in value:  # a collection, e.g. Tasks
+            return str(value["Count"])
+        return name or value.get("_ref", "") or ""
     if value is None:
         return ""
     if isinstance(value, bool):
@@ -71,7 +74,14 @@ def print_projects(items: list[dict], *, as_json: bool = False) -> None:
     console.print(f"[dim]{len(items)} project(s).[/dim]")
 
 
-def print_items(items: list[dict], *, as_json: bool = False) -> None:
+def print_items(
+    items: list[dict], *, as_json: bool = False, columns: list[str] | None = None
+) -> None:
+    """Print items as a table, or JSON.
+
+    ``columns`` names Rally fields to show after ID/Type/Name in place of the
+    default State/Owner/Project.
+    """
     if as_json:
         console.print_json(json.dumps(items, default=str))
         return
@@ -79,16 +89,20 @@ def print_items(items: list[dict], *, as_json: bool = False) -> None:
         console.print("[dim]No matching work items.[/dim]")
         return
     table = Table(show_lines=False, header_style="bold cyan")
-    for _, header in TABLE_COLUMNS:
+    shown = TABLE_COLUMNS
+    if columns is not None:
+        fixed = TABLE_COLUMNS[:3]  # ID, Type, Name
+        fixed_keys = {key for key, _ in fixed}
+        shown = fixed + [(c, c) for c in dict.fromkeys(columns) if c not in fixed_keys]
+    for _, header in shown:
         table.add_column(header, overflow="fold")
+    computed = {"_type": _type, "state": _state}
     for item in items:
         table.add_row(
-            item.get("FormattedID", ""),
-            _type(item),
-            _ref_display(item.get("Name")),
-            _state(item),
-            _ref_display(item.get("Owner")),
-            _ref_display(item.get("Project")),
+            *(
+                computed[key](item) if key in computed else _ref_display(item.get(key))
+                for key, _ in shown
+            )
         )
     console.print(table)
     console.print(f"[dim]{len(items)} item(s).[/dim]")

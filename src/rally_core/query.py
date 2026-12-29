@@ -7,7 +7,12 @@ depend only on :class:`~rally_core.client.RallyClient` and pure helpers.
 
 from __future__ import annotations
 
+import re
+from datetime import datetime, timezone
 from typing import TYPE_CHECKING
+
+from .errors import ValidationError
+from .types import ARTIFACT_TYPE, SCHEDULABLE_ARTIFACT_TYPE
 
 if TYPE_CHECKING:  # pragma: no cover
     from .client import RallyClient
@@ -15,7 +20,16 @@ if TYPE_CHECKING:  # pragma: no cover
 # Types whose lifecycle field is ``State`` rather than ``ScheduleState``.
 _STATE_FIELD_TYPES = {"defect", "portfolioitem/feature"}
 # Types that carry a ScheduleState and so support the "exclude Accepted" default.
-_SCHEDULE_STATE_TYPES = {"artifact", "hierarchicalrequirement", "defect"}
+_SCHEDULE_STATE_TYPES = {
+    ARTIFACT_TYPE,
+    SCHEDULABLE_ARTIFACT_TYPE,
+    "hierarchicalrequirement",
+    "defect",
+}
+# Scheduling fields the abstract ``artifact`` type doesn't have. Filtering or
+# sorting on one there fails with "Could not read ... class Artifact".
+_SCHEDULING_FIELD_RE = re.compile(r"\b(?:Iteration|Release|PlanEstimate)\b", re.IGNORECASE)
+_STRING_LITERAL_RE = re.compile(r'"(?:\\.|[^"\\])*"')
 
 
 def quote_value(value: str) -> str:
@@ -92,6 +106,42 @@ def state_field(wsapi_type: str) -> str:
     return "State" if wsapi_type in _STATE_FIELD_TYPES else "ScheduleState"
 
 
+def query_type(
+    wsapi_type: str,
+    *,
+    iteration: str | None = None,
+    raw_query: str | None = None,
+    order: str | None = None,
+) -> str:
+    """Return the type to query, given the fields the query touches.
+
+    ``artifact`` has no Iteration/Release/PlanEstimate, so a query that filters or
+    sorts on one is sent to ``schedulableartifact`` instead: the parent type of
+    stories, defects, defect suites and test sets. Other types are unchanged.
+    """
+    if iteration and (wsapi_type == "testcase" or wsapi_type.startswith("portfolioitem/")):
+        raise ValidationError(f"Cannot filter {wsapi_type} by iteration: it has no Iteration.")
+    if wsapi_type != ARTIFACT_TYPE:
+        return wsapi_type
+    # Drop string literals so a *value* like "Release notes" doesn't count.
+    expression = _STRING_LITERAL_RE.sub("", f"{raw_query or ''} {order or ''}")
+    if iteration or _SCHEDULING_FIELD_RE.search(expression):
+        return SCHEDULABLE_ARTIFACT_TYPE
+    return wsapi_type
+
+
+def iteration_clause(iteration: str) -> str:
+    """Build the clause for an iteration name, or ``"current"`` for the one in progress.
+
+    ``current`` compares against a UTC timestamp rather than a bare date, whose
+    time zone would be ambiguous on the first and last day of an iteration.
+    """
+    if iteration.strip().lower() != "current":
+        return f"(Iteration.Name = {quote_value(iteration)})"
+    now = quote_value(datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z"))
+    return f"((Iteration.StartDate <= {now}) AND (Iteration.EndDate >= {now}))"
+
+
 def current_user(client: RallyClient) -> str:
     """Return the authenticated user's ``UserName`` (for ``owner="me"`` filters)."""
     result = client._request("GET", "/user:current", params={"fetch": "UserName"})
@@ -107,6 +157,7 @@ def build_query(
     state: str | None = None,
     contains: str | None = None,
     owner: str | None = None,
+    iteration: str | None = None,
     all_states: bool = False,
 ) -> str | None:
     """Assemble a WSAPI query string from convenience filters.
@@ -115,6 +166,9 @@ def build_query(
     UserName via ``/user:current``. When no explicit ``state`` is given and the
     type supports a ScheduleState, Accepted items are excluded unless
     ``all_states`` is set — mirroring the CLI's default.
+
+    ``iteration`` is a name or ``"current"``; pass ``wsapi_type`` through
+    :func:`query_type` first, since ``artifact`` can't be filtered by it.
 
     Filter values are escaped with :func:`quote_value`. ``raw_query`` is the
     deliberate exception: it is a WSAPI expression, not a value, so its contents
@@ -131,6 +185,8 @@ def build_query(
         clauses.append('(ScheduleState != "Accepted")')
     if contains:
         clauses.append(f"(Name contains {quote_value(contains)})")
+    if iteration:
+        clauses.append(iteration_clause(iteration))
     if owner:
         if owner.lower() == "me":
             user = current_user(client)

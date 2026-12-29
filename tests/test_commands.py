@@ -176,3 +176,30 @@ def test_projects_ignores_default_project(tmp_path):
     result = runner.invoke(app, ["projects"], env=_env(tmp_path, RALLY_PROJECT="111"))
     assert result.exit_code == 0, result.output
     assert "project" not in route.calls[0].request.url.params
+
+
+@respx.mock
+def test_query_iteration_and_fetch_columns(tmp_path):
+    item = story(fid="US1", oid=1)
+    item.update(PlanEstimate=5.0, Iteration={"_refObjectName": "Sprint 7"}, Tasks={"Count": 4})
+    route = respx.get(f"{BASE_URL}/schedulableartifact").mock(
+        return_value=httpx.Response(200, json=query_result([item]))
+    )
+    args = ["query", "-i", "Sprint 7", "--fetch", "Iteration,PlanEstimate,Tasks"]
+    result = runner.invoke(app, args, env=_env(tmp_path, COLUMNS="160"))
+    assert result.exit_code == 0, result.output
+    params = route.calls[0].request.url.params
+    assert params["query"] == '((ScheduleState != "Accepted") AND (Iteration.Name = "Sprint 7"))'
+    assert params["fetch"] == "FormattedID,Name,Iteration,PlanEstimate,Tasks"
+    for text in ("US1", "Sample story", "Sprint 7", "PlanEstimate", "5.0", "4"):
+        assert text in result.output
+    assert "Owner" not in result.output  # not requested, so no blank column
+
+    runner.invoke(app, [*args, "--json"], env=_env(tmp_path))
+    assert route.calls[1].request.url.params["fetch"] == "Iteration,PlanEstimate,Tasks"
+
+
+def test_query_iteration_on_feature_errors_cleanly(tmp_path):
+    result = runner.invoke(app, ["query", "-t", "feature", "-i", "current"], env=_env(tmp_path))
+    assert result.exit_code == 1
+    assert "no Iteration" in result.output
