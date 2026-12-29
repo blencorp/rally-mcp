@@ -18,7 +18,13 @@ from mcp.server.mcpserver import MCPServer
 from rally_core import config as config_mod
 from rally_core.client import RallyClient
 from rally_core.errors import RallyCliError
-from rally_core.query import PROJECT_FETCH, build_query, project_name_query, resolve_parent
+from rally_core.query import (
+    PROJECT_FETCH,
+    build_query,
+    project_name_query,
+    query_type,
+    resolve_parent,
+)
 from rally_core.types import resolve_type
 
 try:  # ToolError sends a clean message to the client (no traceback).
@@ -89,6 +95,7 @@ def create_server(
         owner: str | None = None,
         state: str | None = None,
         contains: str | None = None,
+        iteration: str | None = None,
         fetch: list[str] | None = None,
         order: str | None = None,
         limit: int = 50,
@@ -99,12 +106,17 @@ def create_server(
         Filters are AND-combined; ``owner="me"`` resolves to the current user.
         Without an explicit ``state``, Accepted items are excluded by default.
 
+        ``iteration`` is an iteration (sprint) name, or ``"current"`` for the one
+        in progress today.
+
         ``project`` defaults to the configured project (including its
         sub-projects); pass it only when the user names a different project.
         A list of projects matches items in any of them, but not their
         sub-projects. ``""`` searches the whole workspace.
         """
-        wsapi_type = _resolve(type)
+        wsapi_type = query_type(
+            _resolve(type), iteration=iteration, raw_query=query, order=order
+        )
         client = holder.get()
         wsapi_query = build_query(
             client,
@@ -113,6 +125,7 @@ def create_server(
             state=state,
             contains=contains,
             owner=owner,
+            iteration=iteration,
         )
         return client.query(
             wsapi_type,

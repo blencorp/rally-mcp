@@ -57,6 +57,10 @@ TYPE_ELEMENT_NAME: dict[str, str] = {
 # Handy for resolving a FormattedID whose prefix we don't recognize.
 ARTIFACT_TYPE = "artifact"
 
+# The abstract parent of the types that can be scheduled into an iteration/release
+# (stories, defects, defect suites, test sets).
+SCHEDULABLE_ARTIFACT_TYPE = "schedulableartifact"
+
 _FORMATTED_ID_RE = re.compile(r"^([A-Za-z]+)(\d+)$")
 
 

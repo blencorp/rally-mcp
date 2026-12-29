@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import httpx
 import pytest
 import respx
@@ -9,6 +11,7 @@ from conftest import BASE_URL, query_result, story
 
 from rally_core import query as Q
 from rally_core.client import RallyClient
+from rally_core.errors import ValidationError
 
 
 def test_combine_binary_nesting():
@@ -131,3 +134,37 @@ def test_combine_or_operator():
     assert Q.combine(["(a)", "(b)", "(c)"], operator="OR") == "(((a) OR (b)) OR (c))"
     with pytest.raises(ValueError):
         Q.combine(["(a)"], operator="XOR")
+
+
+def test_iteration_clause_by_name_is_escaped():
+    assert Q.iteration_clause('Sprint "7"') == '(Iteration.Name = "Sprint \\"7\\"")'
+
+
+def test_iteration_clause_current_brackets_now():
+    ts = r'"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.000Z"'
+    assert re.fullmatch(
+        rf"\(\(Iteration\.StartDate <= ({ts})\) AND \(Iteration\.EndDate >= \1\)\)",
+        Q.iteration_clause("Current"),
+    )
+
+
+@pytest.mark.parametrize(
+    ("wsapi_type", "kwargs", "expected"),
+    [
+        ("artifact", {}, "artifact"),
+        ("artifact", {"iteration": "current"}, "schedulableartifact"),
+        ("artifact", {"raw_query": '(Iteration.Name = "S7")'}, "schedulableartifact"),
+        ("artifact", {"order": "PlanEstimate DESC"}, "schedulableartifact"),
+        # The field name inside a string literal is a value, not a field.
+        ("artifact", {"raw_query": '(Name contains "a \\" Release")'}, "artifact"),
+        ("defect", {"iteration": "current"}, "defect"),
+    ],
+)
+def test_query_type(wsapi_type, kwargs, expected):
+    assert Q.query_type(wsapi_type, **kwargs) == expected
+
+
+@pytest.mark.parametrize("wsapi_type", ["portfolioitem/feature", "testcase"])
+def test_query_type_rejects_iteration_on_types_without_one(wsapi_type):
+    with pytest.raises(ValidationError):
+        Q.query_type(wsapi_type, iteration="current")

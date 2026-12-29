@@ -129,3 +129,13 @@ def test_list_projects_ignores_default_project(config):
     mcp = create_server(client=RallyClient(config))
     asyncio.run(mcp.call_tool("rally_list_projects", {}))
     assert "project" not in route.calls[0].request.url.params
+
+
+@respx.mock
+def test_rally_query_iteration(config):
+    route = respx.get(f"{BASE_URL}/schedulableartifact").mock(
+        return_value=httpx.Response(200, json=query_result([]))
+    )
+    mcp = create_server(client=RallyClient(config))
+    asyncio.run(mcp.call_tool("rally_query", {"iteration": "current"}))
+    assert "(Iteration.EndDate >= " in route.calls[0].request.url.params["query"]

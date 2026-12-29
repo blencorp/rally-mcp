@@ -59,7 +59,7 @@ Layers, from the edges inward:
   `delete_by_formatted_id`, `resolve_project`.
 - **`rally_core/query.py`** — WSAPI query construction shared by both edges: `quote_value`
   (escape + quote a value), `combine` (binary-nested AND, or `operator="OR"`), `build_query` (filters +
-  `owner="me"` resolution), `state_field`, `resolve_parent`.
+  `owner="me"` resolution), `query_type`, `iteration_clause`, `state_field`, `resolve_parent`.
 - **`rally_core/types.py`** — pure mapping/parsing between FormattedID prefixes
   (`US`→`hierarchicalrequirement`), friendly `--type`/tool aliases, and the JSON wrapper
   element name used in create/update bodies (`HierarchicalRequirement`).
@@ -88,6 +88,8 @@ Layers, from the edges inward:
   `(Project.ObjectID = n) OR ...` clause ANDed onto the query — exact projects only,
   non-numeric OIDs rejected), or `""`/`[]` (unscoped). There is deliberately no
   multi-project config key.
+- **`artifact` has no Iteration/Release/PlanEstimate.** Both edges pass the type through
+  `query.query_type()`, which switches to `schedulableartifact` when a query touches one.
 - `config.load()` rejects unknown keys (with a did-you-mean hint) rather than dropping them.
 - `query()` transparently paginates (pagesize capped at 2000). `resolve_project()` caches
   name→`/project/{oid}` refs per client. `update_by_formatted_id`/`delete_by_formatted_id`

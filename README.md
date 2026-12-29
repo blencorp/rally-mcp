@@ -106,6 +106,8 @@ rally get US1234                              # look up by FormattedID (type inf
 rally query --owner me --project "My Team"    # your open stories + defects (excludes Accepted)
 rally query -p "Team A" -p "Team B"          # items in either project
 rally query -t defect --state Open            # defects in a specific state
+rally query --owner me --iteration current    # your work in the current sprint
+rally query -i "Sprint 7" --fetch Owner,PlanEstimate  # by name, choosing table columns
 rally create story --title "New thing"        # create from a Markdown+frontmatter template
 rally create defect --title "Boom" --dry-run  # preview the payload, no network
 rally update US1234 --set ScheduleState=Completed
@@ -160,7 +162,7 @@ npx @modelcontextprotocol/inspector rally-mcp
 
 | Tool | Notes |
 |---|---|
-| `rally_query` | Filtered list (type/query/project/owner/state/contains/order/limit); `project` defaults to config, accepts a list |
+| `rally_query` | Filtered list (type/query/project/owner/state/contains/iteration/order/limit); `project` defaults to config, accepts a list |
 | `rally_get` | Fetch one item by FormattedID |
 | `rally_list_projects` | Projects (Name/ObjectID for `project` args) |
 | `rally_create_story` | Create a user story (in the configured project unless `project` is given) |
