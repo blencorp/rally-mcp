@@ -166,3 +166,13 @@ def test_config_init_tightens_existing_file(tmp_path):
     assert result.exit_code == 0, result.output
     assert "already exists" in result.output  # left the contents alone...
     assert stat.S_IMODE(cfg_file.stat().st_mode) == 0o600  # ...but not the mode
+
+
+@respx.mock
+def test_projects_ignores_default_project(tmp_path):
+    route = respx.get(f"{BASE_URL}/project").mock(
+        return_value=httpx.Response(200, json=query_result([]))
+    )
+    result = runner.invoke(app, ["projects"], env=_env(tmp_path, RALLY_PROJECT="111"))
+    assert result.exit_code == 0, result.output
+    assert "project" not in route.calls[0].request.url.params

@@ -144,6 +144,7 @@ def create_server(
             query=project_name_query(contains),
             fetch=PROJECT_FETCH,
             order="Name",
+            project="",  # list everything, not just the default project
             limit=limit,
         )
 

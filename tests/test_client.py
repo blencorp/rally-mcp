@@ -259,3 +259,46 @@ def test_query_project_list_becomes_or_clause(config):
 def test_query_project_list_rejects_non_numeric_ref(config):
     with RallyClient(config) as client, pytest.raises(RallyError, match="numeric ObjectID"):
         client.query("defect", project=["/project/1", '/project/1) OR (Name != "'])
+
+
+@respx.mock
+def test_default_project_by_name_does_not_recurse(config):
+    # Resolving the default's name must not itself be scoped to that default.
+    config.project = "My Team"
+    lookup = respx.get(f"{BASE_URL}/project").mock(
+        return_value=httpx.Response(200, json=query_result([{"ObjectID": 777, "Name": "My Team"}]))
+    )
+    items = respx.get(f"{BASE_URL}/defect").mock(
+        return_value=httpx.Response(200, json=query_result([]))
+    )
+    with RallyClient(config) as client:
+        client.query("defect")
+    assert lookup.call_count == 1
+    assert "project" not in lookup.calls[0].request.url.params
+    assert items.calls[0].request.url.params["project"] == "/project/777"
+
+
+@respx.mock
+def test_project_override_by_name_is_resolved_outside_the_default(config):
+    config.project = "111"
+    lookup = respx.get(f"{BASE_URL}/project").mock(
+        return_value=httpx.Response(200, json=query_result([{"ObjectID": 222, "Name": "Team B"}]))
+    )
+    items = respx.get(f"{BASE_URL}/defect").mock(
+        return_value=httpx.Response(200, json=query_result([]))
+    )
+    with RallyClient(config) as client:
+        client.query("defect", project="Team B")
+    assert "project" not in lookup.calls[0].request.url.params
+    assert items.calls[0].request.url.params["project"] == "/project/222"
+
+
+@respx.mock
+def test_get_by_formatted_id_ignores_default_project(config):
+    config.project = "111"
+    route = respx.get(f"{BASE_URL}/hierarchicalrequirement").mock(
+        return_value=httpx.Response(200, json=query_result([story()]))
+    )
+    with RallyClient(config) as client:
+        client.get_by_formatted_id("US1234")
+    assert "project" not in route.calls[0].request.url.params

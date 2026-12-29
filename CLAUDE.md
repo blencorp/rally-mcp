@@ -80,8 +80,10 @@ Layers, from the edges inward:
   syntax. `build_query`'s `raw_query` is the one deliberate passthrough — it's an expression,
   not a value.
 - **WSAPI update is `POST /{type}/{oid}`** (not PUT), same `{ElementName: fields}` body as create.
-- **One default project, overridden per call.** `config.project` scopes every query and
-  MCP create unless the caller passes `project`. `query(project=...)` takes a string
+- **One default project, overridden per call.** `config.project` scopes item queries
+  and creates unless the caller passes `project`. Lookups by FormattedID, project-name
+  resolution, and project listings pass `project=""` so they are never scoped by it
+  (scoping name resolution would recurse). `query(project=...)` takes a string
   (WSAPI `project` + `projectScopeDown`, so sub-projects included), a list (an
   `(Project.ObjectID = n) OR ...` clause ANDed onto the query — exact projects only,
   non-numeric OIDs rejected), or `""`/`[]` (unscoped). There is deliberately no

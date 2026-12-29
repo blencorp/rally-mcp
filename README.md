@@ -50,6 +50,8 @@ project = "My Team"   # name, OID, or /project/12345 ref; sub-projects included
 - MCP: tools use the default unless the prompt names a project, in which case the
   model passes `project` (a name, or a list of names for `rally_query`). Creates also
   file into the default project.
+- Looking up an item by ID (`rally get US1234`) and listing projects always cover the
+  whole workspace.
 
 A list of projects matches exactly those projects, **not** their sub-projects (a
 single project includes its sub-projects). If the projects share a parent, name the

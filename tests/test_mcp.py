@@ -118,3 +118,14 @@ def test_rally_query_accepts_project_list(config):
     assert route.calls[0].request.url.params["query"] == (
         '((State = "Open") AND ((Project.ObjectID = 111) OR (Project.ObjectID = 222)))'
     )
+
+
+@respx.mock
+def test_list_projects_ignores_default_project(config):
+    config.project = "111"
+    route = respx.get(f"{BASE_URL}/project").mock(
+        return_value=httpx.Response(200, json=query_result([]))
+    )
+    mcp = create_server(client=RallyClient(config))
+    asyncio.run(mcp.call_tool("rally_list_projects", {}))
+    assert "project" not in route.calls[0].request.url.params

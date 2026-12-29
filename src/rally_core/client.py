@@ -224,7 +224,9 @@ class RallyClient:
         """Look up a single work item by its FormattedID (e.g. US1234).
 
         If the type is not given, it is inferred from the prefix. Unknown prefixes
-        fall back to a query against the abstract ``artifact`` type.
+        fall back to a query against the abstract ``artifact`` type. The lookup
+        ignores the configured default project: an ID names one specific item,
+        wherever it lives.
         """
         prefix, _ = parse_formatted_id(formatted_id)
         formatted_id = formatted_id.strip().upper()
@@ -240,6 +242,7 @@ class RallyClient:
                     t,
                     query=f"(FormattedID = {quote_value(formatted_id)})",
                     fetch=fetch,
+                    project="",
                     limit=1,
                 )
             except RallyError as exc:
@@ -339,11 +342,13 @@ class RallyClient:
             ref = f"/project/{value}"
             self._project_cache[value] = ref
             return ref
-        # Look up by name.
+        # Look up by name. project="" keeps the lookup unscoped: applying the
+        # configured default would recurse when that default is itself a name.
         results = self.query(
             "project",
             query=f"(Name = {quote_value(value)})",
             fetch=["ObjectID", "Name"],
+            project="",
             limit=1,
         )
         if not results:
