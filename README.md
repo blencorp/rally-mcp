@@ -59,8 +59,9 @@ Authentication uses the `zsessionid` header (not `Authorization: Bearer`).
 ## Configure
 
 The CLI and the MCP server read the same optional config file,
-`~/.config/rally-mcp/config.toml`. `rally config init` creates it, `rally config path`
-prints its location, and `rally config show` prints the settings in effect (API key
+`~/.config/rally-mcp/config.toml` (or `$XDG_CONFIG_HOME/rally-mcp/config.toml` if
+`XDG_CONFIG_HOME` is set). `rally config init` creates it, `rally config path` prints
+the location in use, and `rally config show` prints the settings in effect (API key
 redacted). All supported keys:
 
 ```toml
@@ -136,7 +137,8 @@ this (the file location and top-level key vary by client):
 }
 ```
 
-- Leave out `env` if the key is in the config file.
+- Leave out `RALLY_API_KEY` if the key is in the config file, but keep any other `env`
+  settings you need.
 - If you aren't on `rally1` and `base_url` isn't in the config file, add
   `"RALLY_BASE_URL": "https://<your-rally-host>/slm/webservice/v2.0"` to `env`.
 - If `rally-mcp` isn't on your `PATH`, use its full path as `command`. On Windows,
