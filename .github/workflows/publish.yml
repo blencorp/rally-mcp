@@ -38,4 +38,4 @@ jobs:
         # Pinned to a commit SHA: this is the only job holding `id-token: write`,
         # so a mutable branch/tag ref here would be a supply-chain risk.
         # ba38be9 = v1.14.1; Dependabot bumps the pin and the comment together.
-        uses: pypa/gh-action-pypi-publish@dc37677b2e1c63e2034f94d8a5b11f265b73ba33 # v1.14.2
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
