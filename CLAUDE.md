@@ -58,7 +58,7 @@ Layers, from the edges inward:
   `get_by_formatted_id`, `create`, `update`, `update_by_formatted_id`, `delete`,
   `delete_by_formatted_id`, `resolve_project`.
 - **`rally_core/query.py`** — WSAPI query construction shared by both edges: `quote_value`
-  (escape + quote a value), `combine` (binary-nested AND), `build_query` (filters +
+  (escape + quote a value), `combine` (binary-nested AND, or `operator="OR"`), `build_query` (filters +
   `owner="me"` resolution), `state_field`, `resolve_parent`.
 - **`rally_core/types.py`** — pure mapping/parsing between FormattedID prefixes
   (`US`→`hierarchicalrequirement`), friendly `--type`/tool aliases, and the JSON wrapper
@@ -80,6 +80,15 @@ Layers, from the edges inward:
   syntax. `build_query`'s `raw_query` is the one deliberate passthrough — it's an expression,
   not a value.
 - **WSAPI update is `POST /{type}/{oid}`** (not PUT), same `{ElementName: fields}` body as create.
+- **One default project, overridden per call.** `config.project` scopes item queries
+  and creates unless the caller passes `project`. Lookups by FormattedID, project-name
+  resolution, and project listings pass `project=""` so they are never scoped by it
+  (scoping name resolution would recurse). `query(project=...)` takes a string
+  (WSAPI `project` + `projectScopeDown`, so sub-projects included), a list (an
+  `(Project.ObjectID = n) OR ...` clause ANDed onto the query — exact projects only,
+  non-numeric OIDs rejected), or `""`/`[]` (unscoped). There is deliberately no
+  multi-project config key.
+- `config.load()` rejects unknown keys (with a did-you-mean hint) rather than dropping them.
 - `query()` transparently paginates (pagesize capped at 2000). `resolve_project()` caches
   name→`/project/{oid}` refs per client. `update_by_formatted_id`/`delete_by_formatted_id`
   derive the concrete type from the fetched object's `_ref` (more robust than the prefix).

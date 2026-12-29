@@ -27,6 +27,7 @@ def projects_cmd(
                 query=query,
                 fetch=PROJECT_FETCH,
                 order="Name",
+                project="",  # list everything, not just the default project
                 workspace=workspace,
                 limit=limit,
             )

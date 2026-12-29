@@ -212,3 +212,93 @@ def test_type_from_ref_parses_endpoint():
     feature = {"_ref": f"{BASE_URL}/portfolioitem/feature/12"}
     assert RallyClient._type_from_ref(feature) == "portfolioitem/feature"
     assert RallyClient._type_from_ref({}, fallback="task") == "task"
+
+
+@respx.mock
+def test_query_uses_configured_project_with_scope_down(config):
+    config.project = "/project/111"
+    route = respx.get(f"{BASE_URL}/defect").mock(
+        return_value=httpx.Response(200, json=query_result([]))
+    )
+    with RallyClient(config) as client:
+        client.query("defect")
+    params = route.calls[0].request.url.params
+    assert params["project"] == "/project/111"
+    assert params["projectScopeDown"] == "true"
+    assert "query" not in params
+
+
+@respx.mock
+def test_query_project_override_and_empty_unscopes(config):
+    config.project = "/project/111"
+    route = respx.get(f"{BASE_URL}/defect").mock(
+        return_value=httpx.Response(200, json=query_result([]))
+    )
+    with RallyClient(config) as client:
+        client.query("defect", project="/project/222")
+        client.query("defect", project="")
+    assert route.calls[0].request.url.params["project"] == "/project/222"
+    assert "project" not in route.calls[1].request.url.params
+
+
+@respx.mock
+def test_query_project_list_becomes_or_clause(config):
+    config.project = "/project/111"
+    route = respx.get(f"{BASE_URL}/defect").mock(
+        return_value=httpx.Response(200, json=query_result([]))
+    )
+    with RallyClient(config) as client:
+        client.query("defect", query="(a) OR (b)", project=["/project/222", "333"])
+    params = route.calls[0].request.url.params
+    assert "project" not in params
+    assert params["query"] == (
+        "(((a) OR (b)) AND ((Project.ObjectID = 222) OR (Project.ObjectID = 333)))"
+    )
+
+
+def test_query_project_list_rejects_non_numeric_ref(config):
+    with RallyClient(config) as client, pytest.raises(RallyError, match="numeric ObjectID"):
+        client.query("defect", project=["/project/1", '/project/1) OR (Name != "'])
+
+
+@respx.mock
+def test_default_project_by_name_does_not_recurse(config):
+    # Resolving the default's name must not itself be scoped to that default.
+    config.project = "My Team"
+    lookup = respx.get(f"{BASE_URL}/project").mock(
+        return_value=httpx.Response(200, json=query_result([{"ObjectID": 777, "Name": "My Team"}]))
+    )
+    items = respx.get(f"{BASE_URL}/defect").mock(
+        return_value=httpx.Response(200, json=query_result([]))
+    )
+    with RallyClient(config) as client:
+        client.query("defect")
+    assert lookup.call_count == 1
+    assert "project" not in lookup.calls[0].request.url.params
+    assert items.calls[0].request.url.params["project"] == "/project/777"
+
+
+@respx.mock
+def test_project_override_by_name_is_resolved_outside_the_default(config):
+    config.project = "111"
+    lookup = respx.get(f"{BASE_URL}/project").mock(
+        return_value=httpx.Response(200, json=query_result([{"ObjectID": 222, "Name": "Team B"}]))
+    )
+    items = respx.get(f"{BASE_URL}/defect").mock(
+        return_value=httpx.Response(200, json=query_result([]))
+    )
+    with RallyClient(config) as client:
+        client.query("defect", project="Team B")
+    assert "project" not in lookup.calls[0].request.url.params
+    assert items.calls[0].request.url.params["project"] == "/project/222"
+
+
+@respx.mock
+def test_get_by_formatted_id_ignores_default_project(config):
+    config.project = "111"
+    route = respx.get(f"{BASE_URL}/hierarchicalrequirement").mock(
+        return_value=httpx.Response(200, json=query_result([story()]))
+    )
+    with RallyClient(config) as client:
+        client.get_by_formatted_id("US1234")
+    assert "project" not in route.calls[0].request.url.params

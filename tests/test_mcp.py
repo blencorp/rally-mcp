@@ -7,7 +7,7 @@ import asyncio
 import httpx
 import pytest
 import respx
-from conftest import BASE_URL, query_result, story
+from conftest import BASE_URL, create_result, query_result, story
 
 from rally_core.client import RallyClient
 from rally_mcp.server import ToolError, create_server
@@ -75,3 +75,57 @@ def test_rally_get_translates_bad_formatted_id(config):
     mcp = create_server(client=RallyClient(config))
     with pytest.raises(ToolError):
         asyncio.run(mcp.call_tool("rally_get", {"formatted_id": "not-an-id"}))
+
+
+def _capture_create(captured):
+    def responder(request):
+        import json
+
+        captured.append(json.loads(request.content))
+        return httpx.Response(200, json=create_result(story(fid="US9", oid=9)))
+
+    return responder
+
+
+@respx.mock
+def test_create_story_defaults_to_configured_project(config):
+    config.project = "/project/111"
+    captured: list = []
+    respx.post(f"{BASE_URL}/hierarchicalrequirement/create").mock(
+        side_effect=_capture_create(captured)
+    )
+    mcp = create_server(client=RallyClient(config))
+    asyncio.run(mcp.call_tool("rally_create_story", {"name": "a"}))
+    asyncio.run(mcp.call_tool("rally_create_story", {"name": "b", "project": "/project/222"}))
+    asyncio.run(
+        mcp.call_tool("rally_create_story", {"name": "c", "fields": {"Project": "/project/333"}})
+    )
+    projects = [body["HierarchicalRequirement"]["Project"] for body in captured]
+    assert projects == ["/project/111", "/project/222", "/project/333"]
+
+
+@respx.mock
+def test_rally_query_accepts_project_list(config):
+    route = respx.get(f"{BASE_URL}/defect").mock(
+        return_value=httpx.Response(200, json=query_result([]))
+    )
+    mcp = create_server(client=RallyClient(config))
+    asyncio.run(
+        mcp.call_tool(
+            "rally_query", {"type": "defect", "state": "Open", "project": ["111", "222"]}
+        )
+    )
+    assert route.calls[0].request.url.params["query"] == (
+        '((State = "Open") AND ((Project.ObjectID = 111) OR (Project.ObjectID = 222)))'
+    )
+
+
+@respx.mock
+def test_list_projects_ignores_default_project(config):
+    config.project = "111"
+    route = respx.get(f"{BASE_URL}/project").mock(
+        return_value=httpx.Response(200, json=query_result([]))
+    )
+    mcp = create_server(client=RallyClient(config))
+    asyncio.run(mcp.call_tool("rally_list_projects", {}))
+    assert "project" not in route.calls[0].request.url.params

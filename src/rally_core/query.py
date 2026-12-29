@@ -69,19 +69,21 @@ def _is_single_group(expr: str) -> bool:
     return depth == 0
 
 
-def combine(clauses: list[str]) -> str | None:
-    """Combine query clauses with AND using WSAPI's binary-nesting syntax.
+def combine(clauses: list[str | None], *, operator: str = "AND") -> str | None:
+    """Combine query clauses using WSAPI's binary-nesting syntax.
 
-    Rally requires each AND to wrap exactly two operands, e.g.
+    Rally requires each operator to wrap exactly two operands, e.g.
     ``(((a) AND (b)) AND (c))``. Empty clauses are dropped; an empty list
-    returns ``None``.
+    returns ``None``. ``operator`` is ``AND`` (the default) or ``OR``.
     """
-    clauses = [c for c in clauses if c]
-    if not clauses:
+    if operator not in ("AND", "OR"):
+        raise ValueError(f"operator must be AND or OR, not {operator!r}")
+    kept = [c for c in clauses if c]
+    if not kept:
         return None
-    expr = clauses[0]
-    for clause in clauses[1:]:
-        expr = f"({expr} AND {clause})"
+    expr = kept[0]
+    for clause in kept[1:]:
+        expr = f"({expr} {operator} {clause})"
     return expr
 
 

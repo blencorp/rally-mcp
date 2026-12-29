@@ -85,7 +85,7 @@ def create_server(
     def rally_query(
         type: str = "artifact",
         query: str | None = None,
-        project: str | None = None,
+        project: str | list[str] | None = None,
         owner: str | None = None,
         state: str | None = None,
         contains: str | None = None,
@@ -98,6 +98,11 @@ def create_server(
         ``type`` is a friendly name (story, defect, task, feature, artifact, ...).
         Filters are AND-combined; ``owner="me"`` resolves to the current user.
         Without an explicit ``state``, Accepted items are excluded by default.
+
+        ``project`` defaults to the configured project (including its
+        sub-projects); pass it only when the user names a different project.
+        A list of projects matches items in any of them, but not their
+        sub-projects. ``""`` searches the whole workspace.
         """
         wsapi_type = _resolve(type)
         client = holder.get()
@@ -139,6 +144,7 @@ def create_server(
             query=project_name_query(contains),
             fetch=PROJECT_FETCH,
             order="Name",
+            project="",  # list everything, not just the default project
             limit=limit,
         )
 
@@ -156,8 +162,10 @@ def create_server(
         ) -> dict:
             """Create a user story (HierarchicalRequirement) and return it.
 
-            ``parent`` may be a feature/story FormattedID (e.g. F123) or a ref.
-            ``fields`` supplies any additional Rally fields.
+            ``project`` defaults to the configured project; pass it only when the
+            user names a different one. ``parent`` may be a feature/story
+            FormattedID (e.g. F123) or a ref. ``fields`` supplies any additional
+            Rally fields.
             """
             return _create(
                 holder.get(), "hierarchicalrequirement", name, description, project, parent, fields
@@ -174,8 +182,10 @@ def create_server(
         ) -> dict:
             """Create a defect and return it.
 
-            ``parent`` may be a story/feature FormattedID or a ref; ``fields``
-            supplies additional Rally fields (e.g. Severity, Priority).
+            ``project`` defaults to the configured project; pass it only when the
+            user names a different one. ``parent`` may be a story/feature
+            FormattedID or a ref; ``fields`` supplies additional Rally fields
+            (e.g. Severity, Priority).
             """
             return _create(
                 holder.get(), "defect", name, description, project, parent, fields
@@ -191,8 +201,9 @@ def create_server(
         ) -> dict:
             """Update fields on a work item located by its FormattedID.
 
-            ``fields`` is a Rally field→value map; ``project`` and ``parent`` are
-            resolved to references before the write. Returns the updated object.
+            ``fields`` is a Rally field→value map; ``project`` (moves the item) and
+            ``parent`` are resolved to references before the write. Returns the
+            updated object.
             """
             client = holder.get()
             payload: dict[str, Any] = dict(fields or {})
@@ -240,7 +251,12 @@ def _create(
         fields["Description"] = description
     if extra:
         fields.update(extra)
-    if project is not None:
+    # An explicit ``project`` wins; otherwise fall back to the configured default
+    # unless ``fields`` already names one. Without this Rally would file the item
+    # under the API user's own default project, which may be a different team.
+    if project is None and "Project" not in fields:
+        project = client.config.project
+    if project:
         fields["Project"] = client.resolve_project(project)
     if parent is not None:
         fields["Parent"] = resolve_parent(client, parent)

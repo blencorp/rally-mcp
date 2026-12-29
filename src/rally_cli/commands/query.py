@@ -20,7 +20,13 @@ def query_cmd(
     raw_query: str = typer.Option(
         None, "--query", "-q", help='Raw WSAPI query, e.g. (State = "Defined").'
     ),
-    project: str = typer.Option(None, "--project", "-p", help="Project name, OID, or ref."),
+    project: list[str] = typer.Option(
+        None,
+        "--project",
+        "-p",
+        help="Project name, OID, or ref (default: configured project). Repeat to "
+        "match any of several projects (sub-projects not included).",
+    ),
     owner: str = typer.Option(None, "--owner", help='Owner name/email, or "me".'),
     state: str = typer.Option(None, "--state", help="ScheduleState/State value, e.g. Defined."),
     contains: str = typer.Option(None, "--contains", help="Match a substring in Name."),
@@ -60,10 +66,20 @@ def query_cmd(
                 query=query,
                 fetch=fetch_fields,
                 order=order,
-                project=project,
+                project=_project_scope(project),
                 limit=limit,
             )
     except RallyCliError as exc:
         err_console.print(f"[red]Error:[/red] {exc}")
         raise typer.Exit(1) from exc
     print_items(items, as_json=as_json)
+
+
+def _project_scope(projects: list[str] | None) -> str | list[str] | None:
+    """Map repeated ``--project`` values onto ``RallyClient.query``'s ``project``.
+
+    None keeps the configured default; one value keeps ``projectScopeDown``.
+    """
+    if not projects:
+        return None
+    return projects[0] if len(projects) == 1 else list(projects)

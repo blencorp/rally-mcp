@@ -56,6 +56,20 @@ def test_query_builds_state_clause(tmp_path):
     assert 'ScheduleState = "Defined"' in route.calls[0].request.url.params["query"]
 
 
+@respx.mock
+def test_query_repeated_project_flag(tmp_path):
+    route = respx.get(f"{BASE_URL}/defect").mock(
+        return_value=httpx.Response(200, json=query_result([]))
+    )
+    env = _env(tmp_path, RALLY_PROJECT="/project/111")
+    runner.invoke(app, ["query", "-t", "defect", "--state", "Open"], env=env)
+    runner.invoke(app, ["query", "-t", "defect", "--state", "Open", "-p", "2", "-p", "3"], env=env)
+    assert route.calls[0].request.url.params["project"] == "/project/111"
+    second = route.calls[1].request.url.params
+    assert "project" not in second
+    assert "(Project.ObjectID = 2) OR (Project.ObjectID = 3)" in second["query"]
+
+
 def test_create_dry_run_needs_no_key(tmp_path):
     # No RALLY_API_KEY provided; dry-run must still work.
     env = {"XDG_CONFIG_HOME": str(tmp_path), "RALLY_BASE_URL": BASE_URL}
@@ -152,3 +166,13 @@ def test_config_init_tightens_existing_file(tmp_path):
     assert result.exit_code == 0, result.output
     assert "already exists" in result.output  # left the contents alone...
     assert stat.S_IMODE(cfg_file.stat().st_mode) == 0o600  # ...but not the mode
+
+
+@respx.mock
+def test_projects_ignores_default_project(tmp_path):
+    route = respx.get(f"{BASE_URL}/project").mock(
+        return_value=httpx.Response(200, json=query_result([]))
+    )
+    result = runner.invoke(app, ["projects"], env=_env(tmp_path, RALLY_PROJECT="111"))
+    assert result.exit_code == 0, result.output
+    assert "project" not in route.calls[0].request.url.params
