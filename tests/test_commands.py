@@ -260,3 +260,21 @@ def test_dry_run_warns_on_unknown_parent_prefix(tmp_path):
     result = runner.invoke(app, args, env=env)
     assert result.exit_code == 0, result.output
     assert "unrecognized ID prefix in ZZ5" in result.output
+
+
+@pytest.mark.parametrize("extra", [["--json"], []])
+@respx.mock
+def test_output_is_utf8_on_legacy_code_page(tmp_path, extra):
+    item = story(fid="US1", oid=1)
+    item["Description"] = "a \u2192 b \ud83d"  # not in cp1252; the second is a lone surrogate
+    item["Last"] = "end"
+    respx.get(f"{BASE_URL}/hierarchicalrequirement").mock(
+        # content, not json=: httpx would refuse to encode the lone surrogate.
+        return_value=httpx.Response(200, content=json.dumps(query_result([item])))
+    )
+    result = CliRunner(charset="cp1252").invoke(app, ["get", "US1", *extra], env=_env(tmp_path))
+    assert result.exit_code == 0, result.exception
+    text = result.stdout_bytes.decode("utf-8")
+    assert "a \u2192 b" in text
+    if extra:
+        assert json.loads(text) == item

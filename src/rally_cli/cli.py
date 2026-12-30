@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import sys
+
 import typer
 
 from rally_core import config as config_mod
@@ -28,6 +30,20 @@ def _version_callback(value: bool) -> None:
         raise typer.Exit()
 
 
+def _use_utf8_output() -> None:
+    """Write UTF-8 whatever the locale.
+
+    Piped output on Windows defaults to a legacy code page (e.g. cp1252), which
+    raises partway through on characters it lacks, truncating the output.
+    ``backslashreplace`` covers lone surrogates, which UTF-8 can't encode; the
+    resulting ``\\udXXX`` is still a valid JSON escape.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(encoding="utf-8", errors="backslashreplace")
+
+
 @app.callback()
 def main(
     ctx: typer.Context,
@@ -36,6 +52,7 @@ def main(
     ),
 ) -> None:
     """Load configuration once and stash it on the context for subcommands."""
+    _use_utf8_output()
     ctx.obj = config_mod.load()
 
 
