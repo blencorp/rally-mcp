@@ -247,6 +247,16 @@ def test_dry_run_parent_field_matches_real_payload(tmp_path):
     ok = runner.invoke(app, [*args, "US1"], env=env)
     assert ok.exit_code == 0, ok.output
     assert '"Requirement": "US1"' in ok.output
-    bad = runner.invoke(app, [*args, "F5"], env=env)
-    assert bad.exit_code == 1
-    assert "must be a user story" in bad.output
+    assert "Note:" not in ok.output
+    for feature in ("F5", "FE5"):
+        bad = runner.invoke(app, [*args, feature], env=env)
+        assert bad.exit_code == 1
+        assert "must be a user story" in bad.output
+
+
+def test_dry_run_warns_on_unknown_parent_prefix(tmp_path):
+    env = {"XDG_CONFIG_HOME": str(tmp_path), "RALLY_BASE_URL": BASE_URL}
+    args = ["create", "story", "--title", "x", "--no-input", "--dry-run", "--parent", "ZZ5"]
+    result = runner.invoke(app, args, env=env)
+    assert result.exit_code == 0, result.output
+    assert "unrecognized ID prefix in ZZ5" in result.output

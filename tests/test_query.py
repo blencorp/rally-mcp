@@ -174,6 +174,7 @@ def test_query_type_rejects_iteration_on_types_without_one(wsapi_type):
     ("child", "parent", "field"),
     [
         ("hierarchicalrequirement", "F12", "PortfolioItem"),
+        ("hierarchicalrequirement", "FE12", "PortfolioItem"),
         ("hierarchicalrequirement", "/portfolioitem/feature/9", "PortfolioItem"),
         ("hierarchicalrequirement", f"{BASE_URL}/portfolioitem/feature/9", "PortfolioItem"),
         ("hierarchicalrequirement", "US1", "Parent"),

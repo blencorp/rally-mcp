@@ -72,11 +72,17 @@ def _create(
             fields["Project"] = project_value
         if parent_value:
             try:
-                field = parent_field(wsapi_type, parent_type_offline(parent_value))
+                parent_type = parent_type_offline(parent_value)
+                field = parent_field(wsapi_type, parent_type)
             except RallyCliError as exc:
                 err_console.print(f"[red]Error:[/red] {exc}")
                 raise typer.Exit(1) from exc
             fields[field] = parent_value
+            if parent_type is None:
+                err_console.print(
+                    f"[yellow]Note:[/yellow] unrecognized ID prefix in {parent_value}, so "
+                    f"{field} is a guess. A real create looks up the parent's type."
+                )
         payload = {element_name(wsapi_type): fields}
         console.print(f"[bold]POST[/bold] {config.base_url}/{wsapi_type}/create")
         console.print_json(json.dumps(payload, default=str))

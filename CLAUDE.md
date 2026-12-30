@@ -93,7 +93,8 @@ Layers, from the edges inward:
   `query.query_type()`, which switches to `schedulableartifact` when a query touches one.
 - **The parent field depends on both types.** Write parents through
   `query.resolve_parent_fields()`: a story under a feature uses `PortfolioItem`, a story under
-  a story `Parent`, a defect `Requirement`, a task or test case `WorkProduct`.
+  a story `Parent`, a defect `Requirement`, a task or test case `WorkProduct`. ID prefixes are
+  configurable in Rally, so `--dry-run` warns when it can't infer the parent's type offline.
 - `config.load()` rejects unknown keys (with a did-you-mean hint) rather than dropping them.
 - `query()` transparently paginates (pagesize capped at 2000). `resolve_project()` caches
   name→`/project/{oid}` refs per client. `update_by_formatted_id`/`delete_by_formatted_id`
@@ -147,7 +148,7 @@ curl -s \
 | `DE` | `defect` |
 | `TA` | `task` |
 | `TC` | `testcase` |
-| `F` | `portfolioitem/feature` |
+| `F`, `FE` | `portfolioitem/feature` |
 
 ## Scope
 
