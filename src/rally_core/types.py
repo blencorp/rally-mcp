@@ -16,6 +16,7 @@ PREFIX_MAP: dict[str, str] = {
     "TA": "task",
     "TC": "testcase",
     "F": "portfolioitem/feature",
+    "FE": "portfolioitem/feature",  # common alternative; prefixes are configurable
     "E": "portfolioitem/epic",
     "I": "portfolioitem/initiative",
     "T": "portfolioitem/theme",

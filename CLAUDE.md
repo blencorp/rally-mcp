@@ -59,7 +59,8 @@ Layers, from the edges inward:
   `delete_by_formatted_id`, `resolve_project`.
 - **`rally_core/query.py`** — WSAPI query construction shared by both edges: `quote_value`
   (escape + quote a value), `combine` (binary-nested AND, or `operator="OR"`), `build_query` (filters +
-  `owner="me"` resolution), `query_type`, `iteration_clause`, `state_field`, `resolve_parent`.
+  `owner="me"` resolution), `query_type`, `iteration_clause`, `state_field`,
+  `resolve_parent_fields`.
 - **`rally_core/types.py`** — pure mapping/parsing between FormattedID prefixes
   (`US`→`hierarchicalrequirement`), friendly `--type`/tool aliases, and the JSON wrapper
   element name used in create/update bodies (`HierarchicalRequirement`).
@@ -90,6 +91,10 @@ Layers, from the edges inward:
   multi-project config key.
 - **`artifact` has no Iteration/Release/PlanEstimate.** Both edges pass the type through
   `query.query_type()`, which switches to `schedulableartifact` when a query touches one.
+- **The parent field depends on both types.** Write parents through
+  `query.resolve_parent_fields()`: a story under a feature uses `PortfolioItem`, a story under
+  a story `Parent`, a defect `Requirement`, a task or test case `WorkProduct`. ID prefixes are
+  configurable in Rally, so `--dry-run` warns when it can't infer the parent's type offline.
 - `config.load()` rejects unknown keys (with a did-you-mean hint) rather than dropping them.
 - `query()` transparently paginates (pagesize capped at 2000). `resolve_project()` caches
   name→`/project/{oid}` refs per client. `update_by_formatted_id`/`delete_by_formatted_id`
@@ -143,7 +148,7 @@ curl -s \
 | `DE` | `defect` |
 | `TA` | `task` |
 | `TC` | `testcase` |
-| `F` | `portfolioitem/feature` |
+| `F`, `FE` | `portfolioitem/feature` |
 
 ## Scope
 

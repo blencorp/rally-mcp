@@ -168,3 +168,37 @@ def test_query_type(wsapi_type, kwargs, expected):
 def test_query_type_rejects_iteration_on_types_without_one(wsapi_type):
     with pytest.raises(ValidationError):
         Q.query_type(wsapi_type, iteration="current")
+
+
+@pytest.mark.parametrize(
+    ("child", "parent", "field"),
+    [
+        ("hierarchicalrequirement", "F12", "PortfolioItem"),
+        ("hierarchicalrequirement", "FE12", "PortfolioItem"),
+        ("hierarchicalrequirement", "/portfolioitem/feature/9", "PortfolioItem"),
+        ("hierarchicalrequirement", f"{BASE_URL}/portfolioitem/feature/9", "PortfolioItem"),
+        ("hierarchicalrequirement", "US1", "Parent"),
+        ("hierarchicalrequirement", "/hierarchicalrequirement/9", "Parent"),
+        ("defect", "US1", "Requirement"),
+        ("task", "DE1", "WorkProduct"),
+        ("testcase", "US1", "WorkProduct"),
+        ("portfolioitem/feature", "E1", "Parent"),
+    ],
+)
+def test_parent_field(child, parent, field):
+    assert Q.parent_field(child, Q.parent_type_offline(parent)) == field
+
+
+def test_defect_rejects_feature_parent():
+    with pytest.raises(ValidationError):
+        Q.parent_field("defect", "portfolioitem/feature")
+
+
+@respx.mock
+def test_item_type_looks_up_unknown_prefix(config):
+    respx.get(f"{BASE_URL}/artifact").mock(
+        return_value=httpx.Response(200, json=query_result([story(fid="ZZ1", oid=1)]))
+    )
+    with RallyClient(config) as client:
+        assert Q.item_type(client, "ZZ1") == "hierarchicalrequirement"
+        assert Q.item_type(client, "DE1", "artifact") == "defect"

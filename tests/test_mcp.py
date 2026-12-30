@@ -139,3 +139,21 @@ def test_rally_query_iteration(config):
     mcp = create_server(client=RallyClient(config))
     asyncio.run(mcp.call_tool("rally_query", {"iteration": "current"}))
     assert "(Iteration.EndDate >= " in route.calls[0].request.url.params["query"]
+
+
+@respx.mock
+def test_mcp_story_under_feature_uses_portfolio_item(config):
+    captured: list = []
+    respx.get(f"{BASE_URL}/hierarchicalrequirement").mock(
+        return_value=httpx.Response(200, json=query_result([story(fid="US9", oid=9)]))
+    )
+    for path in ("create", "9"):
+        respx.post(f"{BASE_URL}/hierarchicalrequirement/{path}").mock(
+            side_effect=_capture_create(captured)
+        )
+    mcp = create_server(client=RallyClient(config))
+    ref = "/portfolioitem/feature/5"
+    asyncio.run(mcp.call_tool("rally_create_story", {"name": "a", "parent": ref}))
+    asyncio.run(mcp.call_tool("rally_update", {"formatted_id": "US9", "parent": ref}))
+    assert [b["HierarchicalRequirement"].get("PortfolioItem") for b in captured] == [ref, ref]
+    assert all("Parent" not in b["HierarchicalRequirement"] for b in captured)

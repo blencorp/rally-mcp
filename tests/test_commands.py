@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import json
+import os
 import stat
 
 import httpx
+import pytest
 import respx
-from conftest import BASE_URL, create_result, query_result, story
+from conftest import BASE_URL, create_result, operation_result, query_result, story
 from typer.testing import CliRunner
 
 from rally_cli.cli import app
@@ -156,6 +159,7 @@ def test_bad_formatted_id_errors_cleanly(tmp_path):
     assert "not a valid FormattedID" in result.output
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Windows has no POSIX file modes")
 def test_config_init_tightens_existing_file(tmp_path):
     cfg_file = tmp_path / "rally-mcp" / "config.toml"
     cfg_file.parent.mkdir(parents=True)
@@ -203,3 +207,56 @@ def test_query_iteration_on_feature_errors_cleanly(tmp_path):
     result = runner.invoke(app, ["query", "-t", "feature", "-i", "current"], env=_env(tmp_path))
     assert result.exit_code == 1
     assert "no Iteration" in result.output
+
+
+def _mock_feature():
+    feature = {"FormattedID": "F5", "_ref": f"{BASE_URL}/portfolioitem/feature/5"}
+    respx.get(f"{BASE_URL}/portfolioitem/feature").mock(
+        return_value=httpx.Response(200, json=query_result([feature]))
+    )
+    return feature["_ref"]
+
+
+@respx.mock
+def test_story_under_feature_uses_portfolio_item(tmp_path):
+    ref = _mock_feature()
+    respx.get(f"{BASE_URL}/hierarchicalrequirement").mock(
+        return_value=httpx.Response(200, json=query_result([story(fid="US9", oid=9)]))
+    )
+    create = respx.post(f"{BASE_URL}/hierarchicalrequirement/create").mock(
+        return_value=httpx.Response(200, json=create_result(story(fid="US9", oid=9)))
+    )
+    update = respx.post(f"{BASE_URL}/hierarchicalrequirement/9").mock(
+        return_value=httpx.Response(200, json=operation_result(story(fid="US9", oid=9)))
+    )
+    for args in (
+        ["create", "story", "--title", "x", "--no-input", "--parent", "F5", "--yes"],
+        ["update", "US9", "--parent", "F5", "--yes"],
+    ):
+        result = runner.invoke(app, args, env=_env(tmp_path))
+        assert result.exit_code == 0, result.output
+    for route in (create, update):
+        body = json.loads(route.calls[0].request.content)["HierarchicalRequirement"]
+        assert body["PortfolioItem"] == ref
+        assert "Parent" not in body
+
+
+def test_dry_run_parent_field_matches_real_payload(tmp_path):
+    env = {"XDG_CONFIG_HOME": str(tmp_path), "RALLY_BASE_URL": BASE_URL}
+    args = ["create", "defect", "--title", "x", "-s", "steps=1", "--dry-run", "--parent"]
+    ok = runner.invoke(app, [*args, "US1"], env=env)
+    assert ok.exit_code == 0, ok.output
+    assert '"Requirement": "US1"' in ok.output
+    assert "Note:" not in ok.output
+    for feature in ("F5", "FE5"):
+        bad = runner.invoke(app, [*args, feature], env=env)
+        assert bad.exit_code == 1
+        assert "must be a user story" in bad.output
+
+
+def test_dry_run_warns_on_unknown_parent_prefix(tmp_path):
+    env = {"XDG_CONFIG_HOME": str(tmp_path), "RALLY_BASE_URL": BASE_URL}
+    args = ["create", "story", "--title", "x", "--no-input", "--dry-run", "--parent", "ZZ5"]
+    result = runner.invoke(app, args, env=env)
+    assert result.exit_code == 0, result.output
+    assert "unrecognized ID prefix in ZZ5" in result.output
